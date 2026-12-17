@@ -4,9 +4,8 @@ domain event, across capture, run, board and history (posting-company-name T15 R
 A planted-marker test, hard from the start: every step asserts its own status and the positive
 controls prove the capture is live (the run's guess marker must really show on the history surface,
 which is the red part against the T14 skeleton). The absence assertions pass on arrival and are
-hardened by the implementation staying quiet. Sentry is not exercised here: `include_local_variables=False`
-and the value object's message-never-quotes-the-value rule (T3) are what keep the marker out, and the
-Sentry harness lives in `test_history_privacy_markers.py`.
+hardened by the implementation staying quiet. Sentry runs through `test_history_privacy_markers.py`'s capturing-transport harness, with a probe
+proving the channel is live.
 """
 
 from __future__ import annotations
@@ -19,6 +18,7 @@ from uuid import UUID
 
 import pytest
 import pytest_asyncio
+import sentry_sdk
 from fastapi import FastAPI
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -52,6 +52,7 @@ from tailorcraft.infrastructure.persistence.repositories.tailoring.tailoring_run
 from tailorcraft.infrastructure.settings import Settings
 from tests.api.company_support import guess_of
 from tests.api.me_support import ME_POSTINGS, ME_RUNS, new_client, register
+from tests.api.test_history_privacy_markers import sentry_envelopes  # noqa: F401 - fixture
 from tests.api.tracking_support import ME_BOARD
 from tests.integration.fakes import FakeLlm, RecordingDailyCounter
 from tests.integration.owners import a_draft, extracted_cv, queued_run
@@ -132,6 +133,7 @@ async def test_ac16_no_company_or_guess_marker_is_logged_or_published(
     session: AsyncSession,
     clock: FixedClock,
     caplog: pytest.LogCaptureFixture,
+    sentry_envelopes: list[str],  # noqa: F811 - the fixture, imported above
 ) -> None:
     tee = _Tee()
     app.dependency_overrides[get_event_publisher] = lambda: tee
@@ -162,11 +164,16 @@ async def test_ac16_no_company_or_guess_marker_is_logged_or_published(
     # positive control: the surfaces really carried the markers, so the quiet below means something
     assert _TYPED in history.text
     assert _GUESSED_COMPANY in history.text
+    sentry_sdk.capture_message("T15-sentry-probe")
+    sentry_sdk.flush()
+    sentry_text = "\n".join(sentry_envelopes)
+    assert "T15-sentry-probe" in sentry_text, "the Sentry capture is not live"
     logged = "\n".join(r.getMessage() for r in caplog.records)
     published = _event_text(tee.events)
     for what, marker in _MARKERS.items():
         assert marker not in logged, f"the {what} marker reached a log record"
         assert marker not in published, f"the {what} marker reached a domain event"
+        assert marker not in sentry_text, f"the {what} marker reached a Sentry envelope"
 
 
 def _uuid(raw: str) -> UUID:
