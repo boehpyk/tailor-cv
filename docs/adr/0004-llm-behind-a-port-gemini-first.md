@@ -121,3 +121,24 @@ The slice keeps a base CV's lines (ADR-0044). Everything above stands, and one m
 Why here and not in ADR-0044: that ADR decides what the model is **given**. This decides what is
 **accepted back**, which is this ADR's re-validation clause. A tailored CV with one newline is not
 flat by this rule; "almost flat" is measured by `make eval` (`is_flat`), not refused.
+
+## Amendment: 2026-12-17, from the plan of slice `posting-company-name`
+
+The slice names each application by its company (ADR-0045). Everything above stands, and the
+structured output gains a second kind of field.
+
+- **An optional field never decides the outcome.** The tailoring output gains `company` and
+  `job_title`, both nullable and absent from the schema's `required` list. `tailored_cv` and
+  `cover_letter` stay required, and only they can produce `LlmOutputInvalid`. A run succeeds or fails on
+  its two documents exactly as before.
+- **Re-validated on receipt, degraded to `None`.** Each optional value goes through its value object
+  (`CompanyName`, `PostingTitle`). A missing key, `null`, a non-string, a blank, an over-long value or a
+  control character makes **that** field `None`. Nothing is raised, and nothing is logged: not a label,
+  not a value. The documents are checked first, so a good guess beside a bad document is discarded
+  with it.
+- **The port widens by one parameter and one return field.** `LlmPort.tailor` takes the posting's typed
+  company, or `None`, and `TailoredDraft` carries a `PostingGuess`. Both stay in the domain's language;
+  no schema, key name or vendor type crosses the port.
+
+"Re-validated on receipt" now has two outcomes: required fields refuse, optional fields degrade. A
+future optional field follows this rule, or says in its own ADR why it does not.
