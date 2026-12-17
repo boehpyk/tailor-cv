@@ -46,7 +46,6 @@ class PasteJobPostingCommand:
     owner: Owner
     text: JobPostingText
     # The company the user typed (ADR-0045), already a `CompanyName`, or `None` for "guess it".
-    # SKELETON (posting-company-name T7): not yet passed to the constructor; T9 does.
     company: CompanyName | None = None
 
 
@@ -166,6 +165,7 @@ class CaptureJobPosting:
                     owner=owner,
                     text=cmd.text,
                     created_at=created_at,
+                    company=cmd.company,
                 )
             case FetchJobPostingCommand():
                 # `JobPostingFetchFailed` is deliberately NOT caught here, and this is the one line
@@ -190,6 +190,7 @@ class CaptureJobPosting:
                     url=cmd.url,
                     fetched=fetched,
                     created_at=created_at,
+                    company=cmd.company,
                 )
             case _:  # pragma: no cover — unreachable while the union has exactly two members
                 # `assert_never` is what turns "I handled every case" from a claim into a check.
