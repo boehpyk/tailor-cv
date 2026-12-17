@@ -1,6 +1,6 @@
 # ADR-0045: A posting's company is typed or guessed in the tailoring call; a guess belongs to the run, never to the posting, and never fails it
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-17
 - **Relates to:** ADR-0004 (**amended** the same day: optional structured-output fields degrade to
   `None` and never decide the outcome), ADR-0013 (capture is one endpoint; the company is one more
