@@ -21,6 +21,7 @@ from tailorcraft.domain.posting.errors import TooManyJobPostings
 from tailorcraft.domain.posting.job_posting import JobPosting
 from tailorcraft.domain.posting.ports import JobPostingFetcherPort, JobPostingRepository
 from tailorcraft.domain.posting.value_objects import (
+    CompanyName,
     JobPostingId,
     JobPostingText,
     PostingSource,
@@ -44,6 +45,9 @@ class PasteJobPostingCommand:
     # `UploadBaseCvCommand` precedent); resolved by the use case before anything is written.
     owner: Owner
     text: JobPostingText
+    # The company the user typed (ADR-0045), already a `CompanyName`, or `None` for "guess it".
+    # SKELETON (posting-company-name T7): not yet passed to the constructor; T9 does.
+    company: CompanyName | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,6 +62,8 @@ class FetchJobPostingCommand:
     # See `PasteJobPostingCommand.owner`.
     owner: Owner
     url: SourceUrl
+    # See `PasteJobPostingCommand.company`. Applied only after a successful fetch.
+    company: CompanyName | None = None
 
 
 CaptureJobPostingCommand = PasteJobPostingCommand | FetchJobPostingCommand
