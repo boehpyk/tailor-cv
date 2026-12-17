@@ -162,6 +162,9 @@ class TailoringRun(RecordsEvents):
     - **TR-11** — The draft is never overwritten by a revision. `_tailored_cv` / `_cover_letter` are
       written by `mark_succeeded` only; the revision has its own attributes (`_edited_cv`,
       `_edited_cover_letter`). A test asserts `documents` is unchanged after a `revise_*`.
+    - **TR-12** — A guess (`guessed_company` / `guessed_job_title`) is non-null only on a
+      `SUCCEEDED` run (ADR-0045). `mark_succeeded` is its only writer, `revise_*` never touches it
+      (TR-11's rule extends to it), and the CHECK `guesses_only_when_succeeded` mirrors it.
 
     **Deliberately not invariants of `TailoringRun`:**
 
@@ -463,7 +466,9 @@ class TailoringRun(RecordsEvents):
         self._prompt_tokens = metrics.prompt_tokens
         self._completion_tokens = metrics.completion_tokens
         self._llm_duration_ms = metrics.duration_ms
-        del guess  # SKELETON (T2): T4 writes the two guessed attributes (TR-12).
+        # TR-12: the only writer of the guess, so a guess exists only on a succeeded run.
+        self._guessed_company = guess.company
+        self._guessed_job_title = guess.job_title
         self._status = TailoringRunStatus.SUCCEEDED
         self._completed_at = at
         # TR-8: with the generator off, the row's version check only detects a race this bump moved

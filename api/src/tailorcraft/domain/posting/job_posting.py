@@ -80,6 +80,13 @@ class JobPosting(RecordsEvents):
       untrustworthy way of saying the same thing. Letting a user *name* a posting is a plausible
       1.4 feature and will arrive as an explicit method, not by relaxing this.
 
+      **ADR-0045 keeps the rule and relaxes its rationale.** A *guessed* job title is now shown,
+      but it is read by the model in the tailoring call and lives on the run that produced it
+      (`TailoringRun.guess`), never here: this aggregate still holds only what the user gave or
+      the page said.
+    - **J-5** — `company` is `None` or a valid `CompanyName`: the name the user typed, never a
+      guess (ADR-0045). The type keeps it, so no guard is needed; J-3 means it is never changed.
+
     **Deliberately not invariants of `JobPosting`:**
 
     - The "at most 10 postings per session" cap. It spans every `JobPosting` a session owns, which
@@ -217,7 +224,7 @@ class JobPosting(RecordsEvents):
         posting._source = PostingSource.PASTED
         posting._source_url = None
         posting._title = None
-        posting._company = None  # SKELETON (T2): T4 stores `company`.
+        posting._company = company
         posting._text = text
         posting._created_at = created_at
 
@@ -267,7 +274,7 @@ class JobPosting(RecordsEvents):
         posting._source = PostingSource.FETCHED
         posting._source_url = url
         posting._title = fetched.title
-        posting._company = None  # SKELETON (T2): T4 stores `company`.
+        posting._company = company
         posting._text = fetched.text
         posting._created_at = created_at
 

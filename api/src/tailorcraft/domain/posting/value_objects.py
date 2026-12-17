@@ -19,6 +19,7 @@ stub, so there was nothing that could have failed.
 
 from __future__ import annotations
 
+import unicodedata
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import ClassVar
@@ -367,9 +368,9 @@ class CompanyName:
     """The hiring company's name, as the user typed it or the model read it off the posting
     (ADR-0045) — a display label, never an identifier.
 
-    **SKELETON (T2).** `__post_init__` is a no-op so the refusal tests go red on `DID NOT RAISE`;
-    the rules (collapse whitespace, 1-120 characters, no `Cc` character) arrive at T4 and raise
-    `InvalidCompanyName`, whose message never quotes the value.
+    Edges stripped, interior whitespace runs collapsed to one space, 1-120 characters, and no
+    control character (`Cc`) anywhere — the same rule as a card's `ApplicationTitle` (OQ-3). Raises
+    `InvalidCompanyName`, whose message never quotes the value: it is user or model text.
     """
 
     MAX_LENGTH: ClassVar[int] = 120
@@ -377,7 +378,22 @@ class CompanyName:
     value: str
 
     def __post_init__(self) -> None:
-        pass
+        # Deferred for the same module cycle as `PostingTitle`'s.
+        from tailorcraft.domain.posting.errors import InvalidCompanyName
+
+        stripped = self.value.strip()
+        if not stripped:
+            raise InvalidCompanyName("company name must not be blank")
+        # Controls are judged BEFORE collapsing: `split()` treats TAB, LF and `\x85` as whitespace
+        # and would silently turn them into a space, so a name carrying one would be accepted.
+        if any(unicodedata.category(c) == "Cc" for c in stripped):
+            raise InvalidCompanyName("company name must not contain control characters")
+        normalized = " ".join(stripped.split())
+        if len(normalized) > self.MAX_LENGTH:
+            raise InvalidCompanyName(
+                f"company name must be at most {self.MAX_LENGTH} characters, got {len(normalized)}"
+            )
+        object.__setattr__(self, "value", normalized)
 
 
 class PostingSource(StrEnum):
