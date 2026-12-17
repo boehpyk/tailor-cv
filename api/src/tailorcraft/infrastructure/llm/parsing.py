@@ -77,6 +77,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator
+from dataclasses import dataclass
 from typing import Final
 
 from tailorcraft.domain.shared.errors import DomainError
@@ -87,7 +88,12 @@ from tailorcraft.domain.tailoring.errors import (
     TailoredDocumentTooLong,
     TailoredDocumentTooShort,
 )
-from tailorcraft.domain.tailoring.value_objects import CoverLetter, TailoredCv, TailoredDocuments
+from tailorcraft.domain.tailoring.value_objects import (
+    CoverLetter,
+    PostingGuess,
+    TailoredCv,
+    TailoredDocuments,
+)
 
 # The closed vocabulary of `LlmOutputInvalid.problem`.
 #
@@ -115,6 +121,22 @@ PROBLEM_DOCUMENT_FLAT: Final = "document_flat"
 # three copies of a literal is how a renamed field becomes a `missing_field` nobody can explain.
 KEY_TAILORED_CV: Final = "tailored_cv"
 KEY_COVER_LETTER: Final = "cover_letter"
+# The two optional keys of the posting guess (ADR-0045, ADR-0004 as amended). Never required: a
+# response without them, or with a value its value object refuses, is still a success.
+KEY_COMPANY: Final = "company"
+KEY_JOB_TITLE: Final = "job_title"
+
+
+@dataclass(frozen=True, slots=True)
+class ParsedCompletion:
+    """One parsed completion: the validated documents and the model's reading of the posting.
+
+    An infrastructure record, not a domain type: the adapter splits it into `TailoredDraft`'s fields.
+    """
+
+    documents: TailoredDocuments
+    guess: PostingGuess
+
 
 _FENCE: Final = "```"
 
@@ -226,7 +248,12 @@ def _problem_for(error: DomainError) -> str:
             return PROBLEM_DOCUMENT_INVALID
 
 
-def parse_tailoring_response(raw: str) -> TailoredDocuments:
+def _posting_guess(payload: dict[str, object]) -> PostingGuess:
+    """Step 8: read `company` and `job_title` off an already-accepted payload. Never raises."""
+    raise NotImplementedError
+
+
+def parse_tailoring_response(raw: str) -> ParsedCompletion:
     """Turn one raw provider completion into the pair of validated documents, or refuse.
 
     Args:
@@ -235,8 +262,9 @@ def parse_tailoring_response(raw: str) -> TailoredDocuments:
             echoed, never put in an exception message.**
 
     Returns:
-        `TailoredDocuments` — both documents present and each one through its value object's rules.
-        There is no partial success: TR-5 makes "succeeded with no cover letter" unrepresentable.
+        `ParsedCompletion` — `documents` has both documents present and each one through its value
+        object's rules (no partial success: TR-5 makes "succeeded with no cover letter"
+        unrepresentable); `guess` is the posting guess, empty when the model named nothing usable.
 
     Raises:
         LlmOutputInvalid: with one of the `PROBLEM_*` labels above, in the order this module's
@@ -286,4 +314,7 @@ def parse_tailoring_response(raw: str) -> TailoredDocuments:
     if "\n" not in cv.value:
         raise LlmOutputInvalid(PROBLEM_DOCUMENT_FLAT)
 
-    return TailoredDocuments(cv=cv, cover_letter=cover_letter)
+    # Step 8 (ADR-0045) is `_posting_guess`; skeleton until T12 wires it here.
+    return ParsedCompletion(
+        documents=TailoredDocuments(cv=cv, cover_letter=cover_letter), guess=PostingGuess()
+    )

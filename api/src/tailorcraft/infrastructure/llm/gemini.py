@@ -518,7 +518,7 @@ class GeminiLlm:
 
         # Step 7 — parse AND re-validate. A schema in the request is a request, not a guarantee.
         try:
-            documents = parse_tailoring_response(completion.text)
+            parsed = parse_tailoring_response(completion.text)
         except LlmOutputInvalid as invalid:
             self._log_invalid_output(invalid, attempt, duration_ms, completion)
             raise
@@ -542,7 +542,7 @@ class GeminiLlm:
             duration_ms=metrics.duration_ms,
             attempt=attempt,
         )
-        return TailoredDraft(documents=documents, metrics=metrics)
+        return TailoredDraft(documents=parsed.documents, metrics=metrics)
 
     # -- the real client -------------------------------------------------------------------------
 
