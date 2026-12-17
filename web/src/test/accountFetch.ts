@@ -175,6 +175,8 @@ export function makeHistoryEntry(overrides: Partial<HistoryEntry> = {}): History
       id: 'posting-1',
       source: 'pasted',
       title: 'Senior Platform Engineer',
+      company: null,
+      job_title: null,
       source_url: null,
       preview: 'We are looking for a platform engineer…',
     },

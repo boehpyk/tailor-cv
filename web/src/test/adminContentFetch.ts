@@ -73,6 +73,7 @@ export function posting(overrides: Partial<JobPosting> = {}): JobPosting {
     source: 'pasted',
     source_url: null,
     title: 'Senior Platform Engineer',
+    company: null,
     character_count: 900,
     text: 'We are hiring a platform engineer.',
     created_at: '2026-09-20T09:00:00Z',

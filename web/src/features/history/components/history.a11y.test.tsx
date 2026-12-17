@@ -46,6 +46,8 @@ const TWO_ROWS = historyPage(
         id: 'p2',
         source: 'pasted',
         title: 'Running role',
+        company: null,
+        job_title: null,
         source_url: null,
         preview: 'x',
       },

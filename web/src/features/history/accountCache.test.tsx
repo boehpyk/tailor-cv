@@ -86,6 +86,8 @@ describe('Account cache across users in one tab (AC-43)', () => {
                     id: 'p1',
                     source: 'pasted',
                     title: A_POSTING_TITLE,
+                    company: null,
+                    job_title: null,
                     source_url: null,
                     preview: 'x',
                   },
