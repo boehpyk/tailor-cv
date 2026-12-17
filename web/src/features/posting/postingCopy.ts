@@ -37,14 +37,14 @@ export function postingRejectionMessage(
 export interface PostingNameFields {
   readonly company: string | null;
   readonly job_title: string | null;
+  readonly title: string | null;
   readonly preview: string;
 }
 
 /**
- * A posting's display name (AC-12): the company → else the job title → else the preview.
- * SKELETON (T19): implemented in T21.
+ * A posting's display name (AC-12, ADR-0045): the company → else the job title → else the fetched
+ * page title → else the preview. `??` also covers `undefined`, which an older API leaves.
  */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- SKELETON (T19), used in T21
-export function postingDisplayName(_posting: PostingNameFields): string {
-  throw new Error('not implemented');
+export function postingDisplayName(posting: PostingNameFields): string {
+  return posting.company ?? posting.job_title ?? posting.title ?? posting.preview;
 }

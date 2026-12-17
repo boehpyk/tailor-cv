@@ -1,3 +1,4 @@
+import { postingDisplayName } from '@/features/posting/postingCopy';
 import { retryPhrase } from '@/features/retry/hold';
 import { ApiError } from '@/api/client';
 
@@ -70,11 +71,11 @@ export const OPEN_POSTING_LABEL = 'Job posting';
 export const UNTITLED_CARD = 'Untitled application';
 
 /**
- * The card's name: its own title → else the posting's title → else the posting's preview (AC-32).
+ * The card's name: its own title → else the posting's display name (`postingDisplayName`).
  * Read from the card, never stored.
  */
 export function cardDisplayTitle(card: BoardCard): string {
-  return card.title ?? card.posting?.title ?? card.posting?.preview ?? UNTITLED_CARD;
+  return card.title ?? (card.posting && postingDisplayName(card.posting)) ?? UNTITLED_CARD;
 }
 
 /** The card's CV line: the label → else the filename → else *"CV deleted"* (AC-32). */
