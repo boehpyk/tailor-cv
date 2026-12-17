@@ -142,7 +142,7 @@ async def test_the_company_is_listed_on_the_account_summary(
 
         listed = await client.get(ME_POSTINGS, headers=account.headers)
 
-    assert listed.json()[0]["company"] == "Acme Corp"
+    assert listed.json()["items"][0]["company"] == "Acme Corp"
 
 
 # --- AC-3 / F-1 / F-2 -------------------------------------------------------------------------------
