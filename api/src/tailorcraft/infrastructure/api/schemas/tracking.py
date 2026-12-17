@@ -121,6 +121,9 @@ class BoardPostingResponse(BaseModel):
     title: str | None
     source_url: str | None
     preview: str
+    # ADR-0045: the company and job title the board/history shows, typed over guessed (AC-11).
+    company: str | None
+    job_title: str | None
 
 
 class BoardBaseCvResponse(BaseModel):

@@ -90,6 +90,7 @@ JOB_POSTING_RESPONSE_KEYS = {
     "source",
     "source_url",
     "title",
+    "company",
     "character_count",
     "text",
     "created_at",
@@ -100,6 +101,7 @@ JOB_POSTING_SUMMARY_KEYS = {
     "source",
     "source_url",
     "title",
+    "company",
     "character_count",
     "preview",
     "created_at",
@@ -143,7 +145,15 @@ HISTORY_ENTRY_KEYS = {
     "posting",
 }
 HISTORY_BASE_CV_KEYS = {"id", "label", "original_filename"}
-HISTORY_POSTING_KEYS = {"id", "source", "title", "source_url", "preview"}
+HISTORY_POSTING_KEYS = {
+    "id",
+    "source",
+    "title",
+    "source_url",
+    "preview",
+    "company",
+    "job_title",
+}
 EXPORT_JOB_RESPONSE_KEYS = {
     "id",
     "tailoring_run_id",

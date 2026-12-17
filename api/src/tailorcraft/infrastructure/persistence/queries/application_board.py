@@ -159,6 +159,8 @@ def _card(row: Row[tuple[object, ...]]) -> BoardCard:
             title=row.posting_title,
             source_url=row.posting_source_url,
             preview=row.posting_preview,
+            company=None,  # SKELETON (posting-company-name T14): T16 selects it.
+            job_title=None,  # SKELETON (posting-company-name T14): T16 selects it.
         )
         if row.posting_id is not None
         else None

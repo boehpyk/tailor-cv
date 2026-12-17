@@ -156,6 +156,8 @@ def _a_history_posting() -> HistoryPosting:
         title=None,
         source_url=None,
         preview="a" * 140,
+        company=None,
+        job_title=None,
     )
 
 

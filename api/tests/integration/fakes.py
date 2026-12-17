@@ -1338,6 +1338,8 @@ class InMemoryTailoringHistoryQuery:
                     title=posting.title.value if posting.title is not None else None,
                     source_url=posting.source_url.value if posting.source_url is not None else None,
                     preview=posting.text.value[:140],
+                    company=None,  # mirrors the adapter skeleton (T14)
+                    job_title=None,
                 )
                 if posting is not None
                 else None

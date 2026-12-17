@@ -91,6 +91,8 @@ def test_board_posting_field_set_has_a_preview_and_no_full_text() -> None:
         "title",
         "source_url",
         "preview",
+        "company",
+        "job_title",
     }
 
 

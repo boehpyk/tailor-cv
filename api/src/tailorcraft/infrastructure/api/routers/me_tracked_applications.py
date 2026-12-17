@@ -226,6 +226,8 @@ def _board_card_to_response(card: BoardCard) -> BoardCardResponse:
                 title=card.posting.title,
                 source_url=card.posting.source_url,
                 preview=card.posting.preview,
+                company=card.posting.company,
+                job_title=card.posting.job_title,
             )
             if card.posting is not None
             else None

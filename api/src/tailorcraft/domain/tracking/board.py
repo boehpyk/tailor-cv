@@ -51,6 +51,10 @@ class BoardPosting:
     title: str | None
     source_url: str | None
     preview: str
+    # ADR-0045: the typed company, else the run's guess; the run's guessed title, else the fetched
+    # title. `None` when neither is known.
+    company: str | None
+    job_title: str | None
 
 
 @dataclass(frozen=True, slots=True)

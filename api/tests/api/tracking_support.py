@@ -45,7 +45,15 @@ TRACKED_APPLICATION_KEYS = {
 }
 BOARD_CARD_KEYS = TRACKED_APPLICATION_KEYS | {"run", "posting", "base_cv"}
 BOARD_RUN_KEYS = {"requested_at", "edited"}
-BOARD_POSTING_KEYS = {"job_posting_id", "source", "title", "source_url", "preview"}
+BOARD_POSTING_KEYS = {
+    "job_posting_id",
+    "source",
+    "title",
+    "source_url",
+    "preview",
+    "company",
+    "job_title",
+}
 BOARD_BASE_CV_KEYS = {"base_cv_id", "label", "original_filename"}
 
 

@@ -161,6 +161,8 @@ def _entry(row: Row[tuple[object, ...]]) -> TailoringHistoryEntry:
             title=row.posting_title,
             source_url=row.posting_source_url,
             preview=row.posting_preview,
+            company=None,  # SKELETON (posting-company-name T14): T16 selects it.
+            job_title=None,  # SKELETON (posting-company-name T14): T16 selects it.
         )
     else:
         # H-30: should be impossible (plan §0.4), and listed anyway so its owner can delete it. A
