@@ -34,7 +34,7 @@ from google.genai import errors as genai_errors
 from google.genai import types as genai_types
 
 from tailorcraft.domain.intake.value_objects import ExtractedText
-from tailorcraft.domain.posting.value_objects import JobPostingText
+from tailorcraft.domain.posting.value_objects import CompanyName, JobPostingText
 from tailorcraft.domain.tailoring.errors import (
     LlmError,
     LlmInputsTooLarge,
@@ -540,6 +540,20 @@ async def test_the_prompt_carries_the_cv_and_the_posting_and_nothing_else(
         ip_sentinel,
     ):
         assert absent not in prompt
+
+
+async def test_the_typed_company_reaches_the_prompt_and_none_adds_no_company_line(
+    settings: Settings,
+) -> None:
+    """posting-company-name T13 (ADR-0045), through the `generate=` seam."""
+    stub, prompts = _recording_stub()
+    adapter = GeminiLlm(_settings(settings), generate=stub)
+
+    await adapter.tailor(_cv(), _posting(), CompanyName("Acme Corp"))
+    await adapter.tailor(_cv(), _posting(), None)
+
+    assert "Company (as given by the candidate): Acme Corp\n\n" in prompts[0]
+    assert "Company (as given by the candidate)" not in prompts[1]
 
 
 # --- The thinking decision: pinned at the config-construction seam, since the stub never sees it ----
