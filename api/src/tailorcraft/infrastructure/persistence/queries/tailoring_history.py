@@ -109,6 +109,14 @@ class SqlAlchemyTailoringHistoryQuery:
                 _p.c.source.label("posting_source"),
                 type_coerce(_p.c.title, String).label("posting_title"),
                 type_coerce(_p.c.source_url, String).label("posting_source_url"),
+                # ADR-0045 (AC-11): the typed company over the run's guess; the run's guessed
+                # title over the fetched one. Both tables are already joined per run.
+                func.coalesce(
+                    type_coerce(_p.c.company, String), type_coerce(_r.c.guessed_company, String)
+                ).label("posting_company"),
+                func.coalesce(
+                    type_coerce(_r.c.guessed_job_title, String), type_coerce(_p.c.title, String)
+                ).label("posting_job_title"),
                 func.left(type_coerce(_p.c.text, String), _PREVIEW_CHARACTERS).label(
                     "posting_preview"
                 ),
@@ -161,8 +169,8 @@ def _entry(row: Row[tuple[object, ...]]) -> TailoringHistoryEntry:
             title=row.posting_title,
             source_url=row.posting_source_url,
             preview=row.posting_preview,
-            company=None,  # SKELETON (posting-company-name T14): T16 selects it.
-            job_title=None,  # SKELETON (posting-company-name T14): T16 selects it.
+            company=row.posting_company,
+            job_title=row.posting_job_title,
         )
     else:
         # H-30: should be impossible (plan §0.4), and listed anyway so its owner can delete it. A

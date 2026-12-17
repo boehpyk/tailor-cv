@@ -66,6 +66,7 @@ from tailorcraft.domain.intake.errors import (
 )
 from tailorcraft.domain.posting.errors import (
     EmptyJobPostingText,
+    InvalidCompanyName,
     InvalidSourceUrl,
     JobPostingFetchFailed,
     JobPostingNotFound,
@@ -378,6 +379,17 @@ def domain_error_to_http_exception(exc: DomainError) -> HTTPException:
             },
         )
 
+    if isinstance(exc, InvalidCompanyName):
+        # ADR-0045 (F-1). Never echoes the value: it is user text.
+        return HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={
+                "code": "invalid_company_name",
+                "message": (
+                    "A company name can be up to 120 characters, with no line breaks or tabs."
+                ),
+            },
+        )
     if isinstance(exc, InvalidSourceUrl):
         return HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
