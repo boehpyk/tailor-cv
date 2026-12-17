@@ -17,7 +17,7 @@ import type { HistoryEntry } from '../types';
 
 /**
  * posting-company-name T20 RED (AC-12, AC-22): a history row is named by the posting's company, else
- * its job title, else its preview, as plain text; a row with no posting keeps the missing-posting
+ * its job title, else its fetched title, else its preview, as plain text; a row with no posting keeps the missing-posting
  * note. A server that predates the slice leaves both fields undefined, read as absent.
  */
 
@@ -26,11 +26,12 @@ const PREVIEW = 'We are looking for a platform engineer…';
 function postingWith(fields: {
   company?: string | null;
   job_title?: string | null;
+  title?: string | null;
 }): NonNullable<HistoryEntry['posting']> {
   return {
     id: 'posting-1',
     source: 'pasted',
-    title: 'Fetched Page Title',
+    title: null,
     company: null,
     job_title: null,
     source_url: null,
@@ -76,17 +77,28 @@ describe('HistoryPage — the row name chain (AC-12)', () => {
     expect(screen.queryByText(PREVIEW)).not.toBeInTheDocument();
   });
 
-  it('names a row with neither by the preview', async () => {
+  it('names a row whose company and job title are null by the fetched title', async () => {
+    await renderOne(makeHistoryEntry({ posting: postingWith({ title: 'Fetched Page Title' }) }));
+
+    expect(screen.getByText('Fetched Page Title')).toBeInTheDocument();
+    expect(screen.queryByText(PREVIEW)).not.toBeInTheDocument();
+  });
+
+  it('names a row with nothing else by the preview', async () => {
     await renderOne(makeHistoryEntry({ posting: postingWith({}) }));
 
     expect(screen.getByText(PREVIEW)).toBeInTheDocument();
   });
 
-  it('reads company and job_title left undefined by an older API as absent', async () => {
-    const older = { ...postingWith({}), company: undefined, job_title: undefined };
+  it('reads company and job_title left undefined by an older API as absent, keeping the title', async () => {
+    const older = {
+      ...postingWith({ title: 'Fetched Page Title' }),
+      company: undefined,
+      job_title: undefined,
+    };
     await renderOne(makeHistoryEntry({ posting: older as unknown as HistoryEntry['posting'] }));
 
-    expect(screen.getByText(PREVIEW)).toBeInTheDocument();
+    expect(screen.getByText('Fetched Page Title')).toBeInTheDocument();
   });
 
   it('renders a company as text, never as markup', async () => {

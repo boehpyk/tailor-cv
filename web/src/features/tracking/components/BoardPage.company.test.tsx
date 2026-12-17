@@ -10,7 +10,7 @@ import type { BoardCard } from '../types';
 
 /**
  * posting-company-name T20 RED (AC-12, AC-22): a board card is named by its own title, else the
- * posting's company, else its job title, else its preview, rendered as plain text. A server that
+ * posting's company, else its job title, else its fetched title, else its preview, rendered as plain text. A server that
  * predates the slice leaves `company` and `job_title` undefined, which reads as absent.
  */
 
@@ -19,11 +19,12 @@ const PREVIEW = 'We are looking for a platform engineer…';
 function postingWith(fields: {
   company?: string | null;
   job_title?: string | null;
+  title?: string | null;
 }): BoardCard['posting'] {
   return {
     job_posting_id: 'posting-1',
     source: 'pasted',
-    title: 'Fetched Page Title',
+    title: null,
     company: null,
     job_title: null,
     source_url: null,
@@ -75,6 +76,14 @@ describe('BoardPage — the card name chain (AC-12)', () => {
     expect(screen.queryByText(PREVIEW)).not.toBeInTheDocument();
   });
 
+  it('names a card whose company and job title are null by the fetched title', async () => {
+    serve(makeCard({ title: null, posting: postingWith({ title: 'Fetched Page Title' }) }));
+    renderBoard();
+
+    expect(await screen.findByText('Fetched Page Title')).toBeInTheDocument();
+    expect(screen.queryByText(PREVIEW)).not.toBeInTheDocument();
+  });
+
   it('names a card with nothing else by the preview', async () => {
     serve(makeCard({ title: null, posting: postingWith({}) }));
     renderBoard();
@@ -82,12 +91,16 @@ describe('BoardPage — the card name chain (AC-12)', () => {
     expect(await screen.findByText(PREVIEW)).toBeInTheDocument();
   });
 
-  it('reads company and job_title left undefined by an older API as absent', async () => {
-    const older = { ...postingWith({}), company: undefined, job_title: undefined };
+  it('reads company and job_title left undefined by an older API as absent, keeping the title', async () => {
+    const older = {
+      ...postingWith({ title: 'Fetched Page Title' }),
+      company: undefined,
+      job_title: undefined,
+    };
     serve(makeCard({ title: null, posting: older as unknown as BoardCard['posting'] }));
     renderBoard();
 
-    expect(await screen.findByText(PREVIEW)).toBeInTheDocument();
+    expect(await screen.findByText('Fetched Page Title')).toBeInTheDocument();
   });
 
   it('renders a company as text, never as markup', async () => {
