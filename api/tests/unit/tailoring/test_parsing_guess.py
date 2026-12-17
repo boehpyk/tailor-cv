@@ -45,8 +45,13 @@ _BAD_VALUES = [
     pytest.param("", id="empty"),
     pytest.param("   ", id="blank"),
     pytest.param("a" * 201, id="too-long-for-both"),
-    pytest.param("A\tB", id="tab"),
     pytest.param("A\x00B", id="nul"),
+]
+# `CompanyName` refuses every `Cc` character. `PostingTitle` collapses whitespace *before* its control
+# check (long-standing behaviour for fetched `<title>` tags), and `str.split()` treats TAB and `\x85`
+# as whitespace, so a title containing them is accepted as "A B": they are bad for a company only.
+_COMPANY_ONLY_BAD = [
+    pytest.param("A\tB", id="tab"),
     pytest.param("A\x85B", id="c1"),
 ]
 
@@ -111,7 +116,7 @@ def test_a_title_of_201_characters_is_dropped_and_the_company_survives() -> None
 # --- F-9 / F-10: a bad field is None for that field only --------------------------------------------
 
 
-@pytest.mark.parametrize("bad", _BAD_VALUES)
+@pytest.mark.parametrize("bad", [*_BAD_VALUES, *_COMPANY_ONLY_BAD])
 def test_a_bad_company_is_none_while_the_title_and_documents_survive(bad: object) -> None:
     result = parse_tailoring_response(_raw(company=bad, job_title="Data Engineer"))
 
@@ -127,6 +132,15 @@ def test_a_bad_job_title_is_none_while_the_company_and_documents_survive(bad: ob
     assert result.guess.job_title is None
     assert result.guess.company == CompanyName("Acme Corp")
     assert result.documents == _DOCS
+
+
+def test_a_title_with_a_tab_or_c1_whitespace_is_accepted_and_collapsed() -> None:
+    """`PostingTitle` normalizes whitespace before its control check, so these are not bad titles."""
+    for raw in ("A\tB", "A\x85B"):
+        result = parse_tailoring_response(_raw(company="Acme Corp", job_title=raw))
+
+        assert result.guess.job_title == PostingTitle("A B")
+        assert result.guess.company == CompanyName("Acme Corp")
 
 
 @pytest.mark.parametrize("bad", _BAD_VALUES)
