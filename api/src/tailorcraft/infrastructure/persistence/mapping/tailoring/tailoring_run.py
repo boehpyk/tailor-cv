@@ -57,7 +57,11 @@ from tailorcraft.infrastructure.persistence.mapping.identity.user import user_ta
 from tailorcraft.infrastructure.persistence.registry import mapper_registry, metadata
 from tailorcraft.infrastructure.persistence.types.identity import GuestSessionIdType, UserIdType
 from tailorcraft.infrastructure.persistence.types.intake import BaseCvIdType
-from tailorcraft.infrastructure.persistence.types.posting import JobPostingIdType
+from tailorcraft.infrastructure.persistence.types.posting import (
+    CompanyNameType,
+    JobPostingIdType,
+    PostingTitleType,
+)
 from tailorcraft.infrastructure.persistence.types.tailoring import (
     CoverLetterType,
     ModelNameType,
@@ -228,6 +232,11 @@ tailoring_run_table = Table(
     # all (TR-10); the pairing CHECKs below hold that where Python cannot reach.
     Column("cv_edited_at", TIMESTAMP(timezone=True, precision=0), nullable=True),
     Column("cover_letter_edited_at", TIMESTAMP(timezone=True, precision=0), nullable=True),
+    # The model's reading of the posting (ADR-0045), written only by `mark_succeeded` (TR-12), so
+    # a guess always belongs to the run whose completion it came with. Both may be `NULL` on a
+    # succeeded run (the posting named nothing, or the user typed a company).
+    Column("guessed_company", CompanyNameType, nullable=True),
+    Column("guessed_job_title", PostingTitleType, nullable=True),
     # The three constraints below are TR-2 and TR-5 expressed where Python cannot reach. The
     # aggregate already makes every bad pairing unrepresentable — three named transitions, one
     # `TailoredDocuments` that requires both fields, no setters — but three methods do not bind a
@@ -311,6 +320,12 @@ tailoring_run_table = Table(
     CheckConstraint(
         "(edited_cv IS NULL AND edited_cover_letter IS NULL) OR status = 'succeeded'",
         name="revision_requires_success",
+    ),
+    # TR-12 where Python cannot reach, `revision_requires_success`'s shape: an implication, since a
+    # succeeded run with no guess is ordinary. `ck_tailoring_run_guesses_only_when_succeeded`.
+    CheckConstraint(
+        "(guessed_company IS NULL AND guessed_job_title IS NULL) OR status = 'succeeded'",
+        name="guesses_only_when_succeeded",
     ),
     # **A partial index for the stale-run sweep (G-25'), and it contradicts the "no partial index"
     # note on `guest_session_id` above on purpose.** The two queries differ in what bounds them.
@@ -404,6 +419,9 @@ mapper_registry.map_imperatively(
         "_edited_cover_letter": tailoring_run_table.c.edited_cover_letter,
         "_cv_edited_at": tailoring_run_table.c.cv_edited_at,
         "_cover_letter_edited_at": tailoring_run_table.c.cover_letter_edited_at,
+        # ADR-0045: the guess behind `TailoringRun.guess`, written only by `mark_succeeded` (TR-12).
+        "_guessed_company": tailoring_run_table.c.guessed_company,
+        "_guessed_job_title": tailoring_run_table.c.guessed_job_title,
     },
     # **The optimistic-concurrency seam (ADR-0015 §3), and what each half of it buys and costs.**
     #

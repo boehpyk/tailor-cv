@@ -23,6 +23,7 @@ from sqlalchemy.engine import Dialect
 from sqlalchemy.types import TypeDecorator
 
 from tailorcraft.domain.posting.value_objects import (
+    CompanyName,
     JobPostingId,
     JobPostingText,
     PostingSource,
@@ -94,6 +95,24 @@ class PostingTitleType(TypeDecorator[PostingTitle]):
         if value is None:
             return None
         return PostingTitle(value)
+
+
+class CompanyNameType(TypeDecorator[CompanyName]):
+    """`posting_job_posting.company` (typed by the user) and `tailoring_run.guessed_company` (read
+    by the model, ADR-0045) — `VARCHAR(120)`, `NULL` whenever there is no company to record."""
+
+    impl = String(120)
+    cache_ok = True
+
+    def process_bind_param(self, value: CompanyName | None, dialect: Dialect) -> str | None:
+        if value is None:
+            return None
+        return value.value
+
+    def process_result_value(self, value: Any | None, dialect: Dialect) -> CompanyName | None:
+        if value is None:
+            return None
+        return CompanyName(value)
 
 
 class JobPostingTextType(TypeDecorator[JobPostingText]):

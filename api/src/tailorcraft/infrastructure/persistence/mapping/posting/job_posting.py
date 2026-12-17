@@ -34,6 +34,7 @@ from tailorcraft.infrastructure.persistence.mapping.identity.user import user_ta
 from tailorcraft.infrastructure.persistence.registry import mapper_registry, metadata
 from tailorcraft.infrastructure.persistence.types.identity import GuestSessionIdType, UserIdType
 from tailorcraft.infrastructure.persistence.types.posting import (
+    CompanyNameType,
     JobPostingIdType,
     JobPostingTextType,
     PostingSourceType,
@@ -90,6 +91,9 @@ job_posting_table = Table(
     Column("source_url", SourceUrlType, nullable=True),
     Column("title", PostingTitleType, nullable=True),
     Column("text", JobPostingTextType, nullable=False),
+    # The company the user typed (ADR-0045), `NULL` when they left it blank. A model's guess is never
+    # written here: it lives on the run that made it (`tailoring_run.guessed_company`).
+    Column("company", CompanyNameType, nullable=True),
     Column("created_at", TIMESTAMP(timezone=True, precision=0), nullable=False),
     # Invariant J-2 expressed where Python cannot reach. The aggregate already makes the bad pairing
     # unconstructable — there are two named constructors and no third way — but two classmethods do
@@ -144,6 +148,7 @@ mapper_registry.map_imperatively(
         "_source_url": job_posting_table.c.source_url,
         "_title": job_posting_table.c.title,
         "_text": job_posting_table.c.text,
+        "_company": job_posting_table.c.company,
         "_created_at": job_posting_table.c.created_at,
     },
 )
