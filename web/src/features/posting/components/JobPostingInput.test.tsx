@@ -13,12 +13,14 @@ function makeProps(overrides: Partial<JobPostingInputProps> = {}): JobPostingInp
     mode: 'pasted',
     text: '',
     url: '',
+    company: '',
     disabled: false,
     maxCharacters: 30000,
     textareaRef: createRef<HTMLTextAreaElement>(),
     onModeChange: vi.fn(),
     onTextChange: vi.fn(),
     onUrlChange: vi.fn(),
+    onCompanyChange: vi.fn(),
     ...overrides,
   };
 }

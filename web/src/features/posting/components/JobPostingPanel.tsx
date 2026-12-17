@@ -52,6 +52,7 @@ export function JobPostingPanel(): React.JSX.Element {
   const [mode, setMode] = useState<PostingSource>('pasted');
   const [text, setText] = useState('');
   const [url, setUrl] = useState('');
+  const [company, setCompany] = useState('');
   const [preCheckError, setPreCheckError] = useState<string | null>(null);
   const [isReplacing, setIsReplacing] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -183,6 +184,8 @@ export function JobPostingPanel(): React.JSX.Element {
             }}
             onTextChange={setText}
             onUrlChange={setUrl}
+            company={company}
+            onCompanyChange={setCompany}
           />
 
           <button

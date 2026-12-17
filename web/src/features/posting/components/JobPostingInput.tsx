@@ -21,12 +21,15 @@ export interface JobPostingInputProps {
   readonly mode: PostingSource;
   readonly text: string;
   readonly url: string;
+  /** The optional company name, sent on either source; blank means none (ADR-0045). */
+  readonly company: string;
   readonly disabled: boolean;
   readonly maxCharacters: number;
   readonly textareaRef: React.RefObject<HTMLTextAreaElement | null>;
   readonly onModeChange: (mode: PostingSource) => void;
   readonly onTextChange: (text: string) => void;
   readonly onUrlChange: (url: string) => void;
+  readonly onCompanyChange: (company: string) => void;
 }
 
 /** One segment of the toggle: the label is the visible control, the radio inside it the real one. */

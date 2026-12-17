@@ -32,3 +32,19 @@ export function postingRejectionMessage(
         : error.message;
   }
 }
+
+/** The fields a posting is named by, on a board card's posting and a history entry's. */
+export interface PostingNameFields {
+  readonly company: string | null;
+  readonly job_title: string | null;
+  readonly preview: string;
+}
+
+/**
+ * A posting's display name (AC-12): the company → else the job title → else the preview.
+ * SKELETON (T19): implemented in T21.
+ */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- SKELETON (T19), used in T21
+export function postingDisplayName(_posting: PostingNameFields): string {
+  throw new Error('not implemented');
+}
