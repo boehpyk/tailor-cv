@@ -81,7 +81,9 @@ def render_corpus(
     _emit(out)
     _emit(out, f"  {'pair':<6}{'cv':<28}{'cv chars':>10}  {'posting':<34}{'chars':>8}{'prompt':>9}")
     for pair in pairs:
-        prompt_characters = len(build_tailoring_prompt(pair.cv.text.value, pair.posting.text.value))
+        prompt_characters = len(
+            build_tailoring_prompt(pair.cv.text.value, pair.posting.text.value, None)
+        )
         _emit(
             out,
             f"  {pair.id:<6}{pair.cv.id:<28}{pair.cv.text.character_count:>10,}  "

@@ -317,7 +317,6 @@ class GeminiLlm:
         # Step 1 (G-22) and step 2 (G-32), in the technical plan's order, both **before any API
         # call** and both outside the retry loop — which is what makes each of them exactly one log
         # line rather than one per attempt.
-        del company  # SKELETON (posting-company-name T2): the prompt takes it at T10.
         self._refuse_if_cv_is_too_large(cv)
         self._refuse_if_not_configured()
 
@@ -330,8 +329,11 @@ class GeminiLlm:
         )
 
         # Step 3. The prompt is built here and never leaves this frame except as an argument to the
-        # generate function. It carries the CV text and the posting text and nothing else (AC-24).
-        prompt = build_tailoring_prompt(cv.value, posting.value)
+        # generate function. It carries the CV text, the posting text and the company the candidate
+        # typed (ADR-0045), and nothing else (AC-24). The company is never logged.
+        prompt = build_tailoring_prompt(
+            cv.value, posting.value, company.value if company is not None else None
+        )
 
         # The attempt in flight when the outer deadline fires. A counter rather than "assume it was
         # the last one": a deadline of 25 s with a 12 s per-attempt bound normally fires during the

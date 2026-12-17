@@ -34,18 +34,20 @@ University Hospital
 
 
 def test_a_multi_line_markdown_cv_sits_verbatim_between_the_cv_markers() -> None:
-    prompt = build_tailoring_prompt(_CV, "A posting.")
+    prompt = build_tailoring_prompt(_CV, "A posting.", None)
 
     between = prompt.split(_CV_BEGIN, 1)[1].split(_CV_END, 1)[0]
     assert between == f"\n{_CV}\n"
 
 
-def test_the_signature_is_still_two_strings() -> None:
+def test_the_signature_is_still_only_strings() -> None:
     params = inspect.signature(build_tailoring_prompt).parameters
 
-    assert list(params) == ["cv_text", "posting_text"]
-    assert all(p.annotation in (str, "str") for p in params.values())
+    assert list(params) == ["cv_text", "posting_text", "company"]
+    assert params["cv_text"].annotation in (str, "str")
+    assert params["posting_text"].annotation in (str, "str")
+    assert params["company"].annotation == "str | None"
 
 
-def test_the_prompt_version_is_5() -> None:
-    assert PROMPT_VERSION == "5"
+def test_the_prompt_version_is_6() -> None:
+    assert PROMPT_VERSION == "6"
