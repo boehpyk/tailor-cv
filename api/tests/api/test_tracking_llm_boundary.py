@@ -108,9 +108,11 @@ def _offences(source: str) -> set[str]:
 def test_ac41_the_llm_port_signature_is_pinned() -> None:
     signature = inspect.signature(LlmPort.tailor)
 
-    assert list(signature.parameters) == ["self", "cv", "posting"]
+    # posting-company-name (ADR-0045) added the company the user typed, and nothing else.
+    assert list(signature.parameters) == ["self", "cv", "posting", "company"]
     assert signature.parameters["cv"].annotation in ("ExtractedText", ExtractedText)
     assert signature.parameters["posting"].annotation in ("JobPostingText", JobPostingText)
+    assert signature.parameters["company"].annotation == "CompanyName | None"
 
 
 def test_ac41_the_scan_covers_every_module_the_slice_owns() -> None:

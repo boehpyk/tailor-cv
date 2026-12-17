@@ -21,6 +21,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import ClassVar
 from urllib.parse import urlsplit, urlunsplit
 from uuid import UUID
 
@@ -359,6 +360,24 @@ class PostingTitle:
             raise InvalidPostingTitle("posting title must not contain control characters or NUL")
 
         object.__setattr__(self, "value", normalized)
+
+
+@dataclass(frozen=True, slots=True)
+class CompanyName:
+    """The hiring company's name, as the user typed it or the model read it off the posting
+    (ADR-0045) — a display label, never an identifier.
+
+    **SKELETON (T2).** `__post_init__` is a no-op so the refusal tests go red on `DID NOT RAISE`;
+    the rules (collapse whitespace, 1-120 characters, no `Cc` character) arrive at T4 and raise
+    `InvalidCompanyName`, whose message never quotes the value.
+    """
+
+    MAX_LENGTH: ClassVar[int] = 120
+
+    value: str
+
+    def __post_init__(self) -> None:
+        pass
 
 
 class PostingSource(StrEnum):

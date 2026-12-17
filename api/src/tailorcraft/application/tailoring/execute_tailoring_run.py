@@ -351,7 +351,8 @@ class ExecuteTailoringRun:
         # assert the **recording** — the outcome, the run's status, its `failure_reason` — not the
         # propagation, so that change turns them red rather than passing quietly.
         try:
-            draft = await self._llm.tailor(cv_text, posting.text)
+            # SKELETON (posting-company-name T2): T8 passes `posting.company`.
+            draft = await self._llm.tailor(cv_text, posting.text, None)
         except TailoringFailed as exc:
             await self._record_failure(run, exc.reason, self._clock.now())
             return ExecuteTailoringRunOutcome.FAILED

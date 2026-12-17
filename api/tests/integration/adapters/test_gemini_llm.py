@@ -140,7 +140,7 @@ async def test_the_happy_path_records_correct_llm_call_metrics(settings: Setting
     stub, calls = _recording_stub()
     adapter = GeminiLlm(_settings(settings, gemini_model="gemini-test-model"), generate=stub)
 
-    draft = await adapter.tailor(_cv(), _posting())
+    draft = await adapter.tailor(_cv(), _posting(), None)
 
     assert draft.metrics.model.value == "gemini-test-model"
     assert draft.metrics.prompt_version.value == PROMPT_VERSION
@@ -265,7 +265,7 @@ async def test_each_vendor_failure_shape_translates_to_its_domain_error(
     )
 
     with pytest.raises(expected):
-        await adapter.tailor(_cv(), _posting())
+        await adapter.tailor(_cv(), _posting(), None)
 
 
 def test_httpx_timeout_exception_is_not_a_builtin_timeouterror_subclass() -> None:
@@ -285,7 +285,7 @@ async def test_a_retryable_failure_is_attempted_twice(settings: Settings) -> Non
     )
 
     with pytest.raises(LlmUnavailable):
-        await adapter.tailor(_cv(), _posting())
+        await adapter.tailor(_cv(), _posting(), None)
 
     assert len(calls) == 2
 
@@ -297,7 +297,7 @@ async def test_llm_output_invalid_is_retryable_and_attempted_twice(settings: Set
     )
 
     with pytest.raises(LlmOutputInvalid):
-        await adapter.tailor(_cv(), _posting())
+        await adapter.tailor(_cv(), _posting(), None)
 
     assert len(calls) == 2
 
@@ -311,7 +311,7 @@ async def test_a_refusal_is_attempted_exactly_once(settings: Settings) -> None:
     )
 
     with pytest.raises(LlmRefused):
-        await adapter.tailor(_cv(), _posting())
+        await adapter.tailor(_cv(), _posting(), None)
 
     assert len(calls) == 1
 
@@ -337,7 +337,7 @@ async def test_the_per_attempt_timeout_fires_before_a_slow_stub_completes(
     )
 
     with pytest.raises(LlmTimedOut):
-        await adapter.tailor(_cv(), _posting())
+        await adapter.tailor(_cv(), _posting(), None)
 
 
 async def test_the_total_deadline_fires_even_though_no_single_attempt_times_out(
@@ -362,7 +362,7 @@ async def test_the_total_deadline_fires_even_though_no_single_attempt_times_out(
     )
 
     with pytest.raises(LlmTimedOut):
-        await adapter.tailor(_cv(), _posting())
+        await adapter.tailor(_cv(), _posting(), None)
 
 
 # --- AC-23: the floor, and its two privacy guarantees ------------------------------------------------
@@ -379,7 +379,7 @@ async def test_an_unrecognised_exception_becomes_llm_error_with_nothing_leaked(
     adapter = GeminiLlm(_settings(settings, llm_max_attempts=1), generate=boom)
 
     with caplog.at_level(logging.INFO), pytest.raises(LlmError) as exc_info:
-        await adapter.tailor(_cv(), _posting())
+        await adapter.tailor(_cv(), _posting(), None)
 
     # The floor's promise: `Exception`, never `BaseException`, translated to a NAMED domain error —
     # never a bare `KeyError` escaping `LlmPort.tailor`.
@@ -405,7 +405,7 @@ async def test_cancelled_error_during_a_call_is_not_swallowed(settings: Settings
         generate=slow_stub,
     )
 
-    task = asyncio.ensure_future(adapter.tailor(_cv(), _posting()))
+    task = asyncio.ensure_future(adapter.tailor(_cv(), _posting(), None))
     await asyncio.sleep(0.05)  # let the stub actually start before cancelling it
     task.cancel()
 
@@ -421,7 +421,7 @@ async def test_a_cv_over_the_character_limit_is_refused_with_zero_calls(settings
     adapter = GeminiLlm(_settings(settings, llm_max_cv_characters=100), generate=stub)
 
     with pytest.raises(LlmInputsTooLarge):
-        await adapter.tailor(_cv("word " * 200), _posting())  # 800 non-whitespace chars > 100
+        await adapter.tailor(_cv("word " * 200), _posting(), None)  # 800 non-whitespace chars > 100
 
     assert calls == [], "G-22: reject, never call — the model never sees an over-long CV"
 
@@ -440,7 +440,7 @@ async def test_an_empty_key_refuses_with_zero_calls_even_with_a_stub_injected(
     adapter = GeminiLlm(keyless, generate=stub)
 
     with pytest.raises(LlmUnavailable):
-        await adapter.tailor(_cv(), _posting())
+        await adapter.tailor(_cv(), _posting(), None)
 
     assert calls == []
 
@@ -455,7 +455,7 @@ async def test_aclose_is_a_safe_no_op_with_an_injected_generate_stub(settings: S
     stub, _calls = _recording_stub()
     adapter = GeminiLlm(_settings(settings), generate=stub)
 
-    await adapter.tailor(_cv(), _posting())
+    await adapter.tailor(_cv(), _posting(), None)
 
     await adapter.aclose()  # must not raise
     assert adapter._client is None
@@ -526,7 +526,7 @@ async def test_the_prompt_carries_the_cv_and_the_posting_and_nothing_else(
     posting = _posting(("filler posting text " * 20) + posting_sentinel)
     adapter = GeminiLlm(_settings(settings), generate=stub)
 
-    await adapter.tailor(cv, posting)
+    await adapter.tailor(cv, posting, None)
 
     assert len(captured) == 1
     prompt = captured[0]

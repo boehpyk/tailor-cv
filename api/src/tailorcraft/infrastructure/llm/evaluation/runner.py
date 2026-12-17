@@ -146,7 +146,7 @@ async def evaluate_pair(
     outcome = OUTCOME_SUCCEEDED
     problem: str | None = None
     try:
-        draft = await adapter.tailor(pair.cv.text, pair.posting.text)
+        draft = await adapter.tailor(pair.cv.text, pair.posting.text, None)
     except TailoringFailed as failure:
         outcome = failure.reason.value
         if isinstance(failure, LlmOutputInvalid):

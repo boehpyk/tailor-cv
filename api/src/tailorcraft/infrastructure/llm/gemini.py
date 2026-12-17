@@ -42,7 +42,7 @@ from google.genai import errors as genai_errors
 from google.genai import types as genai_types
 
 from tailorcraft.domain.intake.value_objects import ExtractedText
-from tailorcraft.domain.posting.value_objects import JobPostingText
+from tailorcraft.domain.posting.value_objects import CompanyName, JobPostingText
 from tailorcraft.domain.tailoring.errors import (
     LlmError,
     LlmInputsTooLarge,
@@ -298,7 +298,9 @@ class GeminiLlm:
         """
         return self._generate
 
-    async def tailor(self, cv: ExtractedText, posting: JobPostingText) -> TailoredDraft:
+    async def tailor(
+        self, cv: ExtractedText, posting: JobPostingText, company: CompanyName | None
+    ) -> TailoredDraft:
         """One tailoring call: refuse early, assemble, attempt, parse, measure.
 
         Raises:
@@ -309,6 +311,7 @@ class GeminiLlm:
         # Step 1 (G-22) and step 2 (G-32), in the technical plan's order, both **before any API
         # call** and both outside the retry loop — which is what makes each of them exactly one log
         # line rather than one per attempt.
+        del company  # SKELETON (posting-company-name T2): the prompt takes it at T10.
         self._refuse_if_cv_is_too_large(cv)
         self._refuse_if_not_configured()
 

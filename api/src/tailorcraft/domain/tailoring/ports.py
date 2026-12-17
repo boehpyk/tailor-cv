@@ -25,7 +25,7 @@ from typing import Protocol
 from tailorcraft.domain.identity.ownership import Owner
 from tailorcraft.domain.identity.value_objects import GuestSessionId, UserId
 from tailorcraft.domain.intake.value_objects import ExtractedText
-from tailorcraft.domain.posting.value_objects import JobPostingText
+from tailorcraft.domain.posting.value_objects import CompanyName, JobPostingText
 from tailorcraft.domain.tailoring.history import HistoryCursor, HistoryPage, HistoryPageSize
 from tailorcraft.domain.tailoring.tailoring_run import TailoringRun
 from tailorcraft.domain.tailoring.value_objects import TailoredDraft, TailoringRunId
@@ -251,8 +251,15 @@ class LlmPort(Protocol):
     the token spend become observable without anything logging a prompt or a completion.
     """
 
-    async def tailor(self, cv: ExtractedText, posting: JobPostingText) -> TailoredDraft:
+    async def tailor(
+        self, cv: ExtractedText, posting: JobPostingText, company: CompanyName | None
+    ) -> TailoredDraft:
         """Produce one tailored draft.
+
+        `company` is the name the user typed, or `None`. It has **no default on purpose**: every
+        implementor and stub must say what it does with it, rather than one silently dropping it.
+        The draft may carry a `PostingGuess` (ADR-0045); an empty guess is not a failure
+        (ADR-0004, amended).
 
         Raises a `TailoringFailed` subclass (`domain/tailoring/errors.py`) on **every** failure —
         never a bare exception from whatever SDK, transport or parser the adapter happens to use
