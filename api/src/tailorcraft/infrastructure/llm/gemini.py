@@ -60,7 +60,9 @@ from tailorcraft.domain.tailoring.value_objects import (
     TailoredDraft,
 )
 from tailorcraft.infrastructure.llm.parsing import (
+    KEY_COMPANY,
     KEY_COVER_LETTER,
+    KEY_JOB_TITLE,
     KEY_TAILORED_CV,
     PROBLEM_DOCUMENT_TOO_LONG,
     parse_tailoring_response,
@@ -102,6 +104,10 @@ _RESPONSE_SCHEMA: Final = genai_types.Schema(
     properties={
         KEY_TAILORED_CV: genai_types.Schema(type=genai_types.Type.STRING),
         KEY_COVER_LETTER: genai_types.Schema(type=genai_types.Type.STRING),
+        # The posting guess (ADR-0045, ADR-0004 as amended): optional and nullable, never in
+        # `required`, because a posting that names no employer is not a failed run.
+        KEY_COMPANY: genai_types.Schema(type=genai_types.Type.STRING, nullable=True),
+        KEY_JOB_TITLE: genai_types.Schema(type=genai_types.Type.STRING, nullable=True),
     },
     required=[KEY_TAILORED_CV, KEY_COVER_LETTER],
 )
@@ -542,7 +548,7 @@ class GeminiLlm:
             duration_ms=metrics.duration_ms,
             attempt=attempt,
         )
-        return TailoredDraft(documents=parsed.documents, metrics=metrics)
+        return TailoredDraft(documents=parsed.documents, metrics=metrics, guess=parsed.guess)
 
     # -- the real client -------------------------------------------------------------------------
 

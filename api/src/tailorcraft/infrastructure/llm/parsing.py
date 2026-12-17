@@ -77,9 +77,11 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator
+from contextlib import suppress
 from dataclasses import dataclass
 from typing import Final
 
+from tailorcraft.domain.posting.value_objects import CompanyName, PostingTitle
 from tailorcraft.domain.shared.errors import DomainError
 from tailorcraft.domain.tailoring.errors import (
     EmptyTailoredDocument,
@@ -249,8 +251,24 @@ def _problem_for(error: DomainError) -> str:
 
 
 def _posting_guess(payload: dict[str, object]) -> PostingGuess:
-    """Step 8: read `company` and `job_title` off an already-accepted payload. Never raises."""
-    raise NotImplementedError
+    """Step 8: read `company` and `job_title` off an already-accepted payload (ADR-0045).
+
+    A half-wrong guess is not a failed run: each field that is absent, not a `str`, or refused by
+    its value object becomes `None`, independently of the other. **Never raises, never logs** — a
+    refused value's message may quote it, and it is text the model read out of a stranger's posting.
+    The floor is `DomainError` only, as in step 6: anything else is our bug, for the adapter's floor.
+    """
+    company_value = payload.get(KEY_COMPANY)
+    title_value = payload.get(KEY_JOB_TITLE)
+    company: CompanyName | None = None
+    job_title: PostingTitle | None = None
+    if isinstance(company_value, str):
+        with suppress(DomainError):
+            company = CompanyName(company_value)
+    if isinstance(title_value, str):
+        with suppress(DomainError):
+            job_title = PostingTitle(title_value)
+    return PostingGuess(company=company, job_title=job_title)
 
 
 def parse_tailoring_response(raw: str) -> ParsedCompletion:
@@ -314,7 +332,9 @@ def parse_tailoring_response(raw: str) -> ParsedCompletion:
     if "\n" not in cv.value:
         raise LlmOutputInvalid(PROBLEM_DOCUMENT_FLAT)
 
-    # Step 8 (ADR-0045) is `_posting_guess`; skeleton until T12 wires it here.
+    # Step 8 (ADR-0045), last on purpose: a guess is read only off a response whose documents were
+    # already accepted, so a good guess can never rescue a bad document (F-9).
     return ParsedCompletion(
-        documents=TailoredDocuments(cv=cv, cover_letter=cover_letter), guess=PostingGuess()
+        documents=TailoredDocuments(cv=cv, cover_letter=cover_letter),
+        guess=_posting_guess(payload),
     )
