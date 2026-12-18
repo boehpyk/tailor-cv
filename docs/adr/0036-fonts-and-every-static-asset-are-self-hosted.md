@@ -67,3 +67,20 @@ notice, because jsdom fetches nothing.
   Accepted; the follow-up is `size-adjust` on a fallback `@font-face`, never a CDN preconnect.
 - **Follow-up (devops, not this slice):** a CSP in nginx starting from `default-src 'self'`, which
   turns this build-time promise into a browser-enforced one.
+
+## Amendment (a) — 2026-12-18: the owner's Umami analytics
+
+`index.html` loads `https://umami.samolit.com/script.js`, the owner's self-hosted Umami instance,
+on the same VDS as the app. Decision 3 asked for a superseding ADR for "an analytics beacon"; the
+owner amends this one instead, because the host is not a third party: same box, same operator, no
+vendor sees a visitor's IP, path or anything else. Umami is cookieless and receives page paths only;
+it never sees CV text, and the app's routes carry ids, not content.
+
+- `check-dist-hosts.mjs` gains `FETCHED_ALLOWED`, a second, separate list: hosts the browser
+  **does** fetch from, on purpose, exempt from rule (a). Its only entry is `umami.samolit.com`. A
+  new entry is an owner decision recorded here, never a build fix.
+- The page keeps `<meta name="referrer" content="no-referrer">`, so Umami records no referrers.
+  Accepted: the referrer policy outranks the analytics.
+- The future CSP (Consequences) must list `script-src` and `connect-src` for `umami.samolit.com`.
+- The same-box claim is about where it runs today. If Umami moves to another provider's machine,
+  this amendment no longer holds, and the host needs the superseding ADR Decision 3 asks for.

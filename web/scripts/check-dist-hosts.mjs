@@ -29,6 +29,14 @@ const ALLOWED = new Map([
 ]);
 
 // Refused by name even if someone adds them to ALLOWED: the one third party ADR-0036 rejects.
+// Hosts the browser DOES fetch from, on purpose, each one an owner decision. Exempt from rule (a).
+const FETCHED_ALLOWED = new Map([
+  [
+    'umami.samolit.com',
+    "the owner's self-hosted Umami analytics script in index.html (cookieless)",
+  ],
+]);
+
 const REFUSED = new Set(['fonts.googleapis.com', 'fonts.gstatic.com']);
 
 // Rule (a), by file type: a value that starts with a scheme or `//`, captured up to the host.
@@ -70,14 +78,16 @@ for (const path of walk(DIST)) {
   const text = readFileSync(path, 'utf8');
   for (const pattern of FETCHED[path.split('.').pop().toLowerCase()]) {
     for (const [, prefixed] of text.matchAll(pattern)) {
-      failures.push(`${file}: fetches from ${hostOf(prefixed)}`);
+      if (!FETCHED_ALLOWED.has(hostOf(prefixed)))
+        failures.push(`${file}: fetches from ${hostOf(prefixed)}`);
     }
   }
   for (const [, raw] of text.matchAll(LITERAL)) {
     const host = raw.toLowerCase();
     found.add(host);
     if (REFUSED.has(host)) failures.push(`${file}: names refused host ${host}`);
-    else if (!ALLOWED.has(host)) failures.push(`${file}: names ${host}, not on the allow-list`);
+    else if (!ALLOWED.has(host) && !FETCHED_ALLOWED.has(host))
+      failures.push(`${file}: names ${host}, not on the allow-list`);
   }
 }
 
