@@ -51,7 +51,7 @@ function isGone(error: Error): boolean {
 }
 
 /**
- * **The optimistic mutation** (plan §7, AC-33, AC-34) — by control and by drag alike, under
+ * **The optimistic mutation** (plan §7, AC-33, AC-34) — by the Status select, under
  * `moveTrackedApplicationMutationKey(userId)`:
  *
  * 1. `onMutate`: cancel the board query (T-41) so a read already on the wire cannot land on top of

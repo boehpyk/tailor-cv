@@ -27,7 +27,7 @@ export function trackApplicationMutationKey(userId: string): readonly string[] {
   return [...trackingRootKey(userId), 'track'];
 }
 
-/** `PUT …/{id}/stage` — the optimistic move, by control or by drag (one key for both). */
+/** `PUT …/{id}/stage` — the optimistic move from the Status select. */
 export function moveTrackedApplicationMutationKey(userId: string): readonly string[] {
   return [...trackingRootKey(userId), 'move'];
 }

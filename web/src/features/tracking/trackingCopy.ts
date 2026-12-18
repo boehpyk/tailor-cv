@@ -53,11 +53,6 @@ export const STAGE_LABELS: Readonly<Record<Stage, string>> = {
   withdrawn: 'Withdrawn',
 };
 
-/** A column's heading, its count included — *"Applied (3)"* (AC-32). */
-export function columnHeading(stage: Stage, count: number): string {
-  return `${STAGE_LABELS[stage]} (${String(count)})`;
-}
-
 // --- A card ---------------------------------------------------------------------------------------
 
 /** The CV line of a card whose saved CV has since been deleted (`base_cv === null`, T-25). */
@@ -114,9 +109,6 @@ function utcDate(iso: string): string {
 
 // --- Move (AC-33, AC-34) -----------------------------------------------------------------------
 
-export const MOVE_TO_LABEL = 'Move to';
-/** The Move control while its request is on the wire (T-39). */
-export const MOVE_PENDING_LABEL = 'Saving…';
 export const MOVE_CONFLICT_NOTE =
   'This application changed in another tab — your board is up to date.';
 export const MOVE_GONE_NOTE = 'This application is no longer on your board.';
