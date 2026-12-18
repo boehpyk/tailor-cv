@@ -7726,6 +7726,8 @@ a PDF that rendered in 182 ms, because of how often it polls.
 
 # posting-company-name: whose name is on the folder?
 
+*Released 2026-12-18 (PR #50, `c314fca`, run 50269577238) after `/verify` passed in round 1.*
+
 Open your board and read the cards: *"About us: We are a fast-growing…"*, *"About us: Join a team
 that…"*. Every company writes the same first sentence, so the first sentence is what every card
 showed. You asked for the obvious thing: a **Company** field next to the posting. It is optional, and
