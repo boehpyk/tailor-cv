@@ -101,6 +101,32 @@ describe('History page — markup and a11y (AC-50)', () => {
     }
   });
 
+  it('a row named by its company keeps every control named (posting-company-name T22)', async () => {
+    const posting = {
+      id: 'posting-1',
+      source: 'pasted',
+      title: null,
+      company: 'Acme Corp',
+      job_title: null,
+      source_url: null,
+      preview: 'We are looking for a platform engineer…',
+    } as const;
+    stub({
+      'GET /api/me/tailoring-runs': ok(
+        historyPage([makeHistoryEntry({ id: 'named', posting })], null),
+      ),
+    });
+
+    renderWithRouter('/history');
+    await screen.findByText('Acme Corp');
+
+    const row = rowContaining('Acme Corp');
+    for (const control of within(row).getAllByRole('button')) {
+      expect(control).toHaveAccessibleName();
+    }
+    expect(within(row).getByRole('button', { name: 'Delete' })).toBeInTheDocument();
+  });
+
   it('Load more is a real button, not a scroll trigger', async () => {
     stub();
 
