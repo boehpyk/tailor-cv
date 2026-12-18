@@ -11,7 +11,7 @@ import {
   boardServer,
   cardWithText,
   makeCard,
-  moveControlOf,
+  statusSelectOf,
   newClient,
   otherCard,
   renderBoard,
@@ -62,7 +62,7 @@ describe('The board lives under the account (AC-39)', () => {
     const { queryClient } = renderBoard();
     await screen.findByText(TITLE);
 
-    await user.selectOptions(moveControlOf(cardWithText(TITLE)), 'Applied');
+    await user.selectOptions(statusSelectOf(cardWithText(TITLE)), 'Applied');
     await waitFor(() => {
       expect(screen.queryByText('Saving…')).not.toBeInTheDocument();
     });
@@ -97,7 +97,7 @@ describe("Tracking writes invalidate the history pages' badges (AC-39)", () => {
   it('a move does', async () => {
     const { client, user } = await withHistoryPages();
 
-    await user.selectOptions(moveControlOf(cardWithText(TITLE)), 'Applied');
+    await user.selectOptions(statusSelectOf(cardWithText(TITLE)), 'Applied');
 
     await waitFor(() => {
       expect(client.getQueryState(historyPagesKey('user-a'))?.isInvalidated).toBe(true);

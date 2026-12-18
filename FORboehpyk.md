@@ -7810,3 +7810,29 @@ something legitimate, add a named, reasoned exception, never a hole.** The amend
 it stops being true (Umami moving to someone else's machine), which is what keeps an exception
 from rotting into a habit. One trade-off is kept on purpose: the page sends no referrer, so Umami
 never learns where visitors came from.
+
+# The board that stopped scrolling sideways
+
+Six columns looked like a kanban board and behaved like a spreadsheet you could only read through a
+letterbox: on a laptop, half your applications sat off-screen to the right. The fix was not a cleverer
+board but a humbler one: **one list, a tab per status, fifty rows a page, and a plain `<select>` to
+change a status.** Drag-and-drop went with the columns, and nobody will miss writing the keyboard
+fallback for it again. The whole slice is frontend-only: the server already sent every card sorted by
+change date, so the browser filters, sorts a copy and slices, all in one small pure module
+(`boardList.ts`) that a test can hammer with 50/51/100/101-card boundaries without rendering a thing.
+
+Two habits worth stealing. **State that should survive a reload goes in the URL**: `?tab=applied&page=2`
+makes Back, reload and a bookmark work for free, and the parser treats every value as hostile (an
+unknown tab is All, `?page=1e9` is page 1, a page past the end is clamped with `replace` so Back
+doesn't bounce you into a page that no longer exists). And **focus has to go somewhere when the thing
+you were holding disappears**: change a card's status on the *Applied* tab and the row vanishes, so
+the code notes the row's neighbours *before* the move and hands focus to the next row, else the
+previous one, else the panel. A keyboard user who loses focus to `<body>` has effectively been
+teleported to the top of the page.
+
+The best catch of `/verify` wasn't in the code at all. The spec said "sort by change date" and, in the
+same sentence, "a status change does not reorder All". Changing a status *is* a change, so the row
+jumps to the top; no implementation could satisfy both halves. The tests had quietly followed the
+first half. **When the spec and the code disagree, somebody has to decide on purpose which one is
+right**, or the next person "fixes" whichever one they read first. Here the owner picked the code, and
+the spec was amended to say what the product actually does.

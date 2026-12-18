@@ -21,25 +21,32 @@ import {
   apiError,
   boardServer,
   cardWithText,
+  datedCard,
   deferred,
   makeCard,
-  moveControlOf,
+  manyCards,
   newClient,
   otherCard,
-  regionOf,
   renderBoard,
+  rowsOfPanel,
+  statusSelectOf,
 } from '../test/support';
 
 import type { BoardCard } from '../types';
 import type { RouteHandler } from '@/test/accountFetch';
 
 /**
- * T27 RED — AC-33 (move by control), AC-34 (refusals roll back, each with its own copy), AC-35
- * (move by drag) and T-39 / T-41 / T-42.
+ * tracking-board-list-tabs T7 RED — the status change by select (AC-7, AC-8, AC-9) and its failure
+ * rows (F-7 409, F-8 404, F-9 network / 503, F-10 429, F-11 the last card on the last page), plus the
+ * slice-3.1 guards that still hold (a refetch cannot undo a move, overlapping moves, a 401 retried).
+ * Drag-and-drop is gone (ADR-0029 decision 7, amended): there is no drag case here.
  *
- * Every optimistic claim is made with a **deferred** `PUT`: the request is held open, so "the card
- * moved before the server answered" is observed rather than inferred from a fast stub. The skeleton
- * renders placeholders and its mutation rejects, so every test here is red on the behaviour.
+ * Every optimistic claim is made with a **deferred** `PUT`: the request is held open, so "the row
+ * showed the new status before the server answered" is observed, not inferred from a fast stub.
+ * Written from the spec; the skeleton still has the old Move to control and the columns, so each
+ * test is red on the missing Status select / tab panel.
+ *
+ * The 409 `code` is the one the board's copy and fake already use (`…_version_conflict`).
  */
 
 const STAGE_PATH = `PUT ${APPLICATIONS_PATH}/:id/stage`;
@@ -78,6 +85,24 @@ function stagePuts(fetch: { calls: readonly { method: string; path: string }[] }
   return fetch.calls.filter((call) => call.method === 'PUT' && call.path.endsWith('/stage'));
 }
 
+const statusOf = (title: string): HTMLElement => statusSelectOf(cardWithText(title));
+
+/** A refusal whose board refetch hangs: only a restored snapshot can bring the row back. */
+function refuse(response: () => Response | Promise<Response>, cards = [makeCard()]) {
+  const server = boardServer({ 'user-a': cards });
+  const fetch = stubAccountFetch({
+    ...server.routes(),
+    [`GET ${BOARD_PATH}`]: (call, n) => (n === 1 ? server.getBoard(call, n) : hang()),
+    [STAGE_PATH]: response,
+  });
+  return { server, fetch };
+}
+
+const settle = () =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 40));
+  });
+
 beforeEach(() => {
   signInAs(USER_A);
 });
@@ -87,97 +112,68 @@ afterEach(() => {
   __resetForTests();
 });
 
-describe('Move by control (AC-33, T-39)', () => {
-  it("moves the card at once — before the request resolves — and sends the card's version", async () => {
+describe('Change status by select (AC-7, AC-8)', () => {
+  it('shows the new status at once — before the request resolves — and sends {stage, version}; counts follow', async () => {
     const { fetch, release } = serveGated();
     const user = userEvent.setup();
     renderBoard();
     await screen.findByText(TITLE);
+    expect(statusOf(TITLE)).toHaveValue('to_apply');
 
-    await user.selectOptions(moveControlOf(cardWithText(TITLE)), 'Interviewing');
+    await user.selectOptions(statusOf(TITLE), 'Interviewing');
 
     await waitFor(() => {
-      expect(within(regionOf('Interviewing')).getByText(TITLE)).toBeInTheDocument();
+      expect(statusOf(TITLE)).toHaveValue('interviewing');
     });
-    expect(within(regionOf('To apply')).queryByText(TITLE)).not.toBeInTheDocument();
-    expect(regionOf('Interviewing')).toHaveAccessibleName(/\b1\b/);
-    expect(regionOf('To apply')).toHaveAccessibleName(/\b0\b/);
+    expect(screen.getByRole('tab', { name: 'To apply (0)' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Interviewing (1)' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'All (1)' })).toBeInTheDocument();
     const [put] = callsTo(fetch, 'PUT', `${APPLICATIONS_PATH}/:id/stage`);
     expect(put?.path).toBe(`${APPLICATIONS_PATH}/app-1/stage`);
     expect(put?.body).toEqual({ stage: 'interviewing', version: 3 });
     expect(put?.authorization).toBe(bearerFor(USER_A));
     release();
     await waitFor(() => {
-      expect(screen.queryByText('Saving…')).not.toBeInTheDocument();
+      expect(statusOf(TITLE)).toBeEnabled();
     });
-    expect(within(regionOf('Interviewing')).getByText(TITLE)).toBeInTheDocument();
+    expect(statusOf(TITLE)).toHaveValue('interviewing');
   });
 
-  it('while the move is pending, that card\'s control is disabled and says "Saving…"; another card is not blocked', async () => {
+  it("while a row's change is pending its select is disabled; another row's is not; enabled once settled", async () => {
     const { release } = serveGated([makeCard(), otherCard(2)]);
     const user = userEvent.setup();
     renderBoard();
     await screen.findByText(TITLE);
 
-    await user.selectOptions(moveControlOf(cardWithText(TITLE)), 'Offer');
-
-    const moved = await within(regionOf('Offer')).findByText(TITLE);
-    expect(moved).toBeInTheDocument();
-    expect(screen.getByText('Saving…')).toBeInTheDocument();
-    expect(moveControlOf(cardWithText(TITLE))).toBeDisabled();
-    expect(moveControlOf(cardWithText('Card number 2'))).toBeEnabled();
-    release();
-    await waitFor(() => {
-      expect(moveControlOf(cardWithText(TITLE))).toBeEnabled();
-    });
-  });
-
-  it("puts keyboard focus on the moved card's Move control in its new column", async () => {
-    const { release } = serveGated();
-    const user = userEvent.setup();
-    renderBoard();
-    await screen.findByText(TITLE);
-
-    await user.selectOptions(moveControlOf(cardWithText(TITLE)), 'Interviewing');
-    release();
+    await user.selectOptions(statusOf(TITLE), 'Offer');
 
     await waitFor(() => {
-      expect(
-        within(regionOf('Interviewing')).getByRole('combobox', { name: /move to/i }),
-      ).toHaveFocus();
+      expect(statusOf(TITLE)).toBeDisabled();
     });
-  });
-
-  it('announces "Moved {title} to {stage}." in a polite live region', async () => {
-    const { release } = serveGated();
-    const user = userEvent.setup();
-    renderBoard();
-    await screen.findByText(TITLE);
-
-    await user.selectOptions(moveControlOf(cardWithText(TITLE)), 'Interviewing');
+    expect(statusOf('Card number 2')).toBeEnabled();
     release();
-
-    const announcement = await screen.findByText(`Moved ${TITLE} to Interviewing.`);
-    expect(announcement.closest('[aria-live="polite"], [role="status"]')).not.toBeNull();
-    expect(announcement.closest('[aria-live="assertive"], [role="alert"]')).toBeNull();
+    await waitFor(() => {
+      expect(statusOf(TITLE)).toBeEnabled();
+    });
+    expect(statusOf(TITLE)).toHaveValue('offer');
   });
 
-  it('a same-tick double choice sends one request — the isMutating guard, not isPending', async () => {
+  it('a same-tick double change sends one request — the isMutating guard, not isPending', async () => {
     const { fetch, release } = serveGated();
     renderBoard();
     await screen.findByText(TITLE);
-    const control = moveControlOf(cardWithText(TITLE));
+    const select = statusOf(TITLE);
 
     act(() => {
-      fireEvent.change(control, { target: { value: 'interviewing' } });
-      fireEvent.change(control, { target: { value: 'offer' } });
+      fireEvent.change(select, { target: { value: 'interviewing' } });
+      fireEvent.change(select, { target: { value: 'offer' } });
     });
     await waitFor(() => {
       expect(stagePuts(fetch)).toHaveLength(1);
     });
     release();
     await waitFor(() => {
-      expect(screen.queryByText('Saving…')).not.toBeInTheDocument();
+      expect(statusOf(TITLE)).toBeEnabled();
     });
 
     expect(stagePuts(fetch)).toHaveLength(1);
@@ -185,19 +181,20 @@ describe('Move by control (AC-33, T-39)', () => {
       stage: 'interviewing',
       version: 3,
     });
+    expect(statusOf(TITLE)).toHaveValue('interviewing');
   });
 
-  it("replaces the card with the server's: a second move sends the new version", async () => {
+  it("replaces the card with the server's: a second change sends the new version", async () => {
     const { fetch } = serve();
     const user = userEvent.setup();
     renderBoard();
     await screen.findByText(TITLE);
 
-    await user.selectOptions(moveControlOf(cardWithText(TITLE)), 'Applied');
+    await user.selectOptions(statusOf(TITLE), 'Applied');
     await waitFor(() => {
-      expect(screen.queryByText('Saving…')).not.toBeInTheDocument();
+      expect(statusOf(TITLE)).toBeEnabled();
     });
-    await user.selectOptions(moveControlOf(cardWithText(TITLE)), 'Offer');
+    await user.selectOptions(statusOf(TITLE), 'Offer');
 
     await waitFor(() => {
       expect(stagePuts(fetch)).toHaveLength(2);
@@ -207,10 +204,117 @@ describe('Move by control (AC-33, T-39)', () => {
       version: 4,
     });
   });
+
+  it('on All the row stays listed after the change and keeps focus on its select, wherever it lands', async () => {
+    const { release } = serveGated([datedCard(1), datedCard(2), datedCard(3)]);
+    const user = userEvent.setup();
+    renderBoard();
+    await screen.findByText('Card number 3');
+
+    await user.selectOptions(statusOf('Card number 3'), 'Interviewing');
+    release();
+
+    await waitFor(() => {
+      expect(statusOf('Card number 3')).toBeEnabled();
+    });
+    // The change is the newest, so on All the row is now first (OQ-1 = sort by stage_changed_at).
+    expect(within(rowsOfPanel()[0] as HTMLElement).getByText('Card number 3')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(statusOf('Card number 3')).toHaveFocus();
+    });
+    expect(await screen.findByText('Moved Card number 3 to Interviewing.')).toBeInTheDocument();
+  });
 });
 
-describe('A refetch landing mid-move cannot undo it (T-41)', () => {
-  it('the in-flight board read is cancelled, so its stale answer never overwrites the optimistic state', async () => {
+describe('A card re-sorted off page 2 of All (AC-9)', () => {
+  it("focus goes to the next row's select on that page, and the row is no longer on page 2", async () => {
+    const { release } = serveGated(manyCards(52));
+    const user = userEvent.setup();
+    renderBoard('user-a', undefined, '/board?page=2');
+    await screen.findByText('Card number 51');
+
+    await user.selectOptions(statusOf('Card number 51'), 'Interviewing');
+    release();
+
+    // The change is the newest, so on All the row sorts to the top of page 1.
+    await waitFor(() => {
+      expect(screen.queryByText('Card number 51')).not.toBeInTheDocument();
+    });
+    await waitFor(() => {
+      expect(statusOf('Card number 52')).toHaveFocus();
+    });
+  });
+});
+
+describe('A card leaves a stage tab when its status changes (AC-9)', () => {
+  const entry = '/board?tab=to_apply';
+  const three = () => [datedCard(1), datedCard(2), datedCard(3)];
+
+  it('the moved card is gone from the tab once the change succeeds, the counts follow, and it is announced politely', async () => {
+    const { release } = serveGated(three());
+    const user = userEvent.setup();
+    renderBoard('user-a', undefined, entry);
+    await screen.findByText('Card number 2');
+
+    await user.selectOptions(statusOf('Card number 2'), 'Offer');
+    release();
+
+    await waitFor(() => {
+      expect(screen.queryByText('Card number 2')).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole('tab', { name: 'To apply (2)' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Offer (1)' })).toBeInTheDocument();
+    const announcement = await screen.findByText('Moved Card number 2 to Offer.');
+    expect(announcement.closest('[aria-live="polite"], [role="status"]')).not.toBeNull();
+    expect(announcement.closest('[aria-live="assertive"], [role="alert"]')).toBeNull();
+  });
+
+  it("focus goes to the next row's select", async () => {
+    const { release } = serveGated(three());
+    const user = userEvent.setup();
+    renderBoard('user-a', undefined, entry);
+    await screen.findByText('Card number 2');
+
+    await user.selectOptions(statusOf('Card number 2'), 'Offer');
+    release();
+
+    await waitFor(() => {
+      expect(statusOf('Card number 3')).toHaveFocus();
+    });
+  });
+
+  it("the last row moved: focus goes to the previous row's select", async () => {
+    const { release } = serveGated(three());
+    const user = userEvent.setup();
+    renderBoard('user-a', undefined, entry);
+    await screen.findByText('Card number 3');
+
+    await user.selectOptions(statusOf('Card number 3'), 'Offer');
+    release();
+
+    await waitFor(() => {
+      expect(statusOf('Card number 2')).toHaveFocus();
+    });
+  });
+
+  it('the only row moved: focus goes to the tab panel, which then says the tab is empty', async () => {
+    const { release } = serveGated([datedCard(1)]);
+    const user = userEvent.setup();
+    renderBoard('user-a', undefined, entry);
+    await screen.findByText('Card number 1');
+
+    await user.selectOptions(statusOf('Card number 1'), 'Offer');
+    release();
+
+    await waitFor(() => {
+      expect(screen.getByRole('tabpanel')).toHaveFocus();
+    });
+    expect(screen.getByText('No applications with this status.')).toBeInTheDocument();
+  });
+});
+
+describe('A refetch landing mid-change cannot undo it (T-41)', () => {
+  it('the in-flight board read is cancelled, so its stale answer never overwrites the optimistic status', async () => {
     const server = boardServer({ 'user-a': [makeCard()] });
     const stale = deferred<null>();
     const gate = deferred<null>();
@@ -238,67 +342,61 @@ describe('A refetch landing mid-move cannot undo it (T-41)', () => {
     await waitFor(() => {
       expect(callsTo(fetch, 'GET', BOARD_PATH)).toHaveLength(2);
     });
-    await user.selectOptions(moveControlOf(cardWithText(TITLE)), 'Interviewing');
-    await within(regionOf('Interviewing')).findByText(TITLE);
+    await user.selectOptions(statusOf(TITLE), 'Interviewing');
+    await waitFor(() => {
+      expect(statusOf(TITLE)).toHaveValue('interviewing');
+    });
     await act(async () => {
       stale.resolve(null);
       await new Promise((resolve) => setTimeout(resolve, 30));
     });
 
-    expect(within(regionOf('Interviewing')).getByText(TITLE)).toBeInTheDocument();
-    expect(within(regionOf('To apply')).queryByText(TITLE)).not.toBeInTheDocument();
+    expect(statusOf(TITLE)).toHaveValue('interviewing');
     gate.resolve(null);
   });
 });
 
-describe('A refused move rolls back with its own copy (AC-34)', () => {
-  /** A refusal whose refetch hangs: only a restored snapshot can bring the card back. */
-  function refuse(response: () => Response | Promise<Response>) {
-    const server = boardServer({ 'user-a': [makeCard()] });
-    stubAccountFetch({
-      ...server.routes(),
-      [`GET ${BOARD_PATH}`]: (call, n) => (n === 1 ? server.getBoard(call, n) : hang()),
-      [STAGE_PATH]: response,
-    });
-  }
-
+describe('A refused change rolls back with its own copy (AC-10, F-7, F-9, F-10)', () => {
   it.each([
     [
-      '429 rate_limited',
+      'F-10 429 rate_limited',
       () => apiError(429, 'rate_limited', {}, { 'Retry-After': '30' }),
-      // AC-16 supersedes "wait a moment": the 30 s Retry-After is named.
       /Too many changes.*try again in 30 seconds/i,
     ],
     [
-      '503 service_unavailable',
+      'F-9 503 service_unavailable',
       () => apiError(503, 'service_unavailable'),
       'Not moved — try again.',
     ],
     [
-      'a network failure',
+      'F-9 a network failure',
       () => Promise.reject(new TypeError('Failed to fetch')),
       'Not moved — try again.',
     ],
   ])(
-    '%s: the card goes back from the snapshot (the refetch hangs) and the reason is an alert',
+    '%s: the select shows the previous status from the snapshot (the refetch hangs), is enabled again, the reason is an alert, and the write is not retried',
     async (_name, response, copy) => {
-      refuse(response);
+      const { fetch } = refuse(response);
       const user = userEvent.setup();
       renderBoard();
       await screen.findByText(TITLE);
 
-      await user.selectOptions(moveControlOf(cardWithText(TITLE)), 'Interviewing');
+      await user.selectOptions(statusOf(TITLE), 'Interviewing');
 
       expect(await screen.findByRole('alert')).toHaveTextContent(copy);
       await waitFor(() => {
-        expect(within(regionOf('To apply')).getByText(TITLE)).toBeInTheDocument();
+        expect(statusOf(TITLE)).toHaveValue('to_apply');
       });
-      expect(within(regionOf('Interviewing')).queryByText(TITLE)).not.toBeInTheDocument();
+      expect(statusOf(TITLE)).toBeEnabled();
+      await settle();
+      expect(stagePuts(fetch)).toHaveLength(1);
     },
   );
 
-  it('409 version conflict: restored, the board refetched, and "changed in another tab"', async () => {
-    const { fetch } = serve([makeCard()], {
+  it('F-7 409: rolled back, the board refetched, "changed in another tab", the select shows the server\'s stage', async () => {
+    const server = boardServer({ 'user-a': [makeCard()] });
+    const fetch = stubAccountFetch({
+      ...server.routes(),
       [STAGE_PATH]: () =>
         apiError(409, 'tracked_application_version_conflict', { current_version: 9 }),
     });
@@ -306,7 +404,7 @@ describe('A refused move rolls back with its own copy (AC-34)', () => {
     renderBoard();
     await screen.findByText(TITLE);
 
-    await user.selectOptions(moveControlOf(cardWithText(TITLE)), 'Interviewing');
+    await user.selectOptions(statusOf(TITLE), 'Interviewing');
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'This application changed in another tab — your board is up to date.',
@@ -314,15 +412,15 @@ describe('A refused move rolls back with its own copy (AC-34)', () => {
     await waitFor(() => {
       expect(callsTo(fetch, 'GET', BOARD_PATH).length).toBeGreaterThanOrEqual(2);
     });
-    expect(within(regionOf('To apply')).getByText(TITLE)).toBeInTheDocument();
+    expect(statusOf(TITLE)).toHaveValue('to_apply');
+    expect(statusOf(TITLE)).toBeEnabled();
   });
 
-  it('404: the card is removed, with "no longer on your board"', async () => {
+  it('F-8 404 on All: the row is removed, the other row stays, with "no longer on your board"', async () => {
     const server = boardServer({ 'user-a': [makeCard(), otherCard(2)] });
     stubAccountFetch({
       ...server.routes(),
-      // The refetch hangs (as in the cases above): only `onError` itself can remove the card.
-      // Mutation-checked: restoring the snapshot instead of `withoutCard` leaves it on the board.
+      // The refetch hangs: only the mutation's own `onError` can remove the row.
       [`GET ${BOARD_PATH}`]: (call, n) => (n === 1 ? server.getBoard(call, n) : hang()),
       [STAGE_PATH]: () => {
         server.cardsOf('user-a').splice(0, 1);
@@ -333,7 +431,7 @@ describe('A refused move rolls back with its own copy (AC-34)', () => {
     renderBoard();
     await screen.findByText(TITLE);
 
-    await user.selectOptions(moveControlOf(cardWithText(TITLE)), 'Interviewing');
+    await user.selectOptions(statusOf(TITLE), 'Interviewing');
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'This application is no longer on your board.',
@@ -342,27 +440,78 @@ describe('A refused move rolls back with its own copy (AC-34)', () => {
       expect(screen.queryByText(TITLE)).not.toBeInTheDocument();
     });
     expect(screen.getByText('Card number 2')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'All (1)' })).toBeInTheDocument();
+  });
+
+  it("F-8 404 on a stage tab: the row is gone and focus goes to the next row's select", async () => {
+    const server = boardServer({ 'user-a': [datedCard(1), datedCard(2), datedCard(3)] });
+    stubAccountFetch({
+      ...server.routes(),
+      [`GET ${BOARD_PATH}`]: (call, n) => (n === 1 ? server.getBoard(call, n) : hang()),
+      [STAGE_PATH]: () => apiError(404, 'tracked_application_not_found'),
+    });
+    const user = userEvent.setup();
+    renderBoard('user-a', undefined, '/board?tab=to_apply');
+    await screen.findByText('Card number 2');
+
+    await user.selectOptions(statusOf('Card number 2'), 'Offer');
+
+    await waitFor(() => {
+      expect(screen.queryByText('Card number 2')).not.toBeInTheDocument();
+    });
+    await waitFor(() => {
+      expect(statusOf('Card number 3')).toHaveFocus();
+    });
+  });
+
+  it('F-9 on a stage tab: the refused row comes back to its tab, with its select enabled and focused', async () => {
+    refuse(() => apiError(503, 'service_unavailable'), [datedCard(1), datedCard(2)]);
+    const user = userEvent.setup();
+    renderBoard('user-a', undefined, '/board?tab=to_apply');
+    await screen.findByText('Card number 2');
+
+    await user.selectOptions(statusOf('Card number 2'), 'Offer');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Not moved — try again.');
+    await waitFor(() => {
+      expect(statusOf('Card number 2')).toHaveValue('to_apply');
+    });
+    await waitFor(() => {
+      expect(statusOf('Card number 2')).toHaveFocus();
+    });
+    expect(screen.getByRole('tab', { name: 'To apply (2)' })).toBeInTheDocument();
   });
 });
 
-describe('Overlapping moves: one refusal never disturbs the other card (AC-34, T-39)', () => {
+describe('F-11: the last card on the last page moved away', () => {
+  it('the board falls back to the last page that still has cards — replaced in the URL, never an empty page', async () => {
+    const { release } = serveGated([
+      ...manyCards(51, 'applied'),
+      datedCard(60, { stage: 'offer' }),
+    ]);
+    const user = userEvent.setup();
+    const { router } = renderBoard('user-a', undefined, '/board?tab=applied&page=2');
+    await screen.findByText('Card number 51');
+    expect(rowsOfPanel()).toHaveLength(1);
+
+    await user.selectOptions(statusOf('Card number 51'), 'Offer');
+    release();
+
+    await waitFor(() => {
+      expect(rowsOfPanel()).toHaveLength(50);
+    });
+    expect(screen.getByRole('tab', { name: 'Applied (50)' })).toBeInTheDocument();
+    expect(screen.queryByText('Page 1 of 2')).not.toBeInTheDocument();
+    expect(router.state.location.search).toBe('?tab=applied');
+    expect(router.state.historyAction).toBe('REPLACE');
+    expect(screen.queryByText('No applications with this status.')).not.toBeInTheDocument();
+  });
+});
+
+describe('Overlapping changes: one refusal never disturbs the other row (AC-10, T-39)', () => {
   const OTHER = 'Card number 2';
 
-  /**
-   * Two cards, each move held on its **own** gate, so the order of settling is the test's. `refuseA`
-   * answers card A's `PUT`; card B's is answered by the stateful fake once released.
-   *
-   * Guards (slice 3.1 `/verify` round 1, MAJOR) — each mutation-checked against
-   * `hooks/useMoveTrackedApplication.ts`, restored byte-exact:
-   * - M1: `onError` restores the whole `context.previous` instead of only the refused card. Red
-   *   (both cases, 2 failed | 16 passed): "Unable to find an element with the text: Card number 2"
-   *   in the Offer column — B was put back while its own request was still pending.
-   * - M2: `onSettled` invalidates unconditionally (`if (true)` for the `=== 1` guard). Red (both
-   *   cases, 2 failed | 16 passed): the same "Card number 2" error — A's refusal refetched, and a
-   *   server that had not seen B's move overwrote B's optimistic state.
-   * - M3 (the 404 case below): `onError` restores the card instead of `withoutCard`. Red (1 failed |
-   *   17 passed): "expected document not to contain element" — the card stays on the board.
-   */
+  /** Two cards, each change held on its own gate, so the order of settling is the test's. */
   function serveOverlap(refuseA: () => Response) {
     const gateA = deferred<null>();
     const gateB = deferred<null>();
@@ -389,11 +538,6 @@ describe('Overlapping moves: one refusal never disturbs the other card (AC-34, T
     };
   }
 
-  const settle = () =>
-    act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 40));
-    });
-
   it.each([
     [
       '409 version conflict',
@@ -406,7 +550,7 @@ describe('Overlapping moves: one refusal never disturbs the other card (AC-34, T
       'Not moved — try again.',
     ],
   ])(
-    "%s on card A while card B's move is pending: A goes back with its message, B stays moved, and no board GET goes out until B settles",
+    "%s on row A while row B's change is pending: A goes back with its message, B stays changed, and no board GET goes out until B settles",
     async (_name, refuseA, copy) => {
       const { fetch, releaseA, releaseB } = serveOverlap(refuseA);
       const user = userEvent.setup();
@@ -414,23 +558,23 @@ describe('Overlapping moves: one refusal never disturbs the other card (AC-34, T
       await screen.findByText(TITLE);
       expect(callsTo(fetch, 'GET', BOARD_PATH)).toHaveLength(1);
 
-      await user.selectOptions(moveControlOf(cardWithText(TITLE)), 'Interviewing');
-      await user.selectOptions(moveControlOf(cardWithText(OTHER)), 'Offer');
-      await within(regionOf('Offer')).findByText(OTHER);
-      await within(regionOf('Interviewing')).findByText(TITLE);
+      await user.selectOptions(statusOf(TITLE), 'Interviewing');
+      await user.selectOptions(statusOf(OTHER), 'Offer');
+      await waitFor(() => {
+        expect(statusOf(OTHER)).toHaveValue('offer');
+      });
+      expect(statusOf(TITLE)).toHaveValue('interviewing');
 
       releaseA();
 
       expect(await screen.findByRole('alert')).toHaveTextContent(copy);
       await waitFor(() => {
-        expect(within(regionOf('To apply')).getByText(TITLE)).toBeInTheDocument();
+        expect(statusOf(TITLE)).toHaveValue('to_apply');
       });
-      expect(within(regionOf('Interviewing')).queryByText(TITLE)).not.toBeInTheDocument();
-      expect(within(regionOf('Offer')).getByText(OTHER)).toBeInTheDocument();
-      expect(within(regionOf('To apply')).queryByText(OTHER)).not.toBeInTheDocument();
+      expect(statusOf(OTHER)).toHaveValue('offer');
       await settle();
       expect(callsTo(fetch, 'GET', BOARD_PATH)).toHaveLength(1);
-      expect(within(regionOf('Offer')).getByText(OTHER)).toBeInTheDocument();
+      expect(statusOf(OTHER)).toHaveValue('offer');
 
       releaseB();
 
@@ -439,14 +583,14 @@ describe('Overlapping moves: one refusal never disturbs the other card (AC-34, T
       });
       await settle();
       expect(callsTo(fetch, 'GET', BOARD_PATH)).toHaveLength(2);
-      expect(within(regionOf('Offer')).getByText(OTHER)).toBeInTheDocument();
-      expect(within(regionOf('To apply')).getByText(TITLE)).toBeInTheDocument();
+      expect(statusOf(OTHER)).toHaveValue('offer');
+      expect(statusOf(TITLE)).toHaveValue('to_apply');
     },
   );
 });
 
-describe('A 401 mid-move is refreshed once and retried (T-42)', () => {
-  it('the optimistic move survives the refresh and the retry lands', async () => {
+describe('A 401 mid-change is refreshed once and retried (T-42)', () => {
+  it('the optimistic status survives the refresh and the retry lands', async () => {
     const server = boardServer({ 'user-a': [makeCard()] });
     let attempt = 0;
     const fetch = stubAccountFetch({
@@ -466,94 +610,13 @@ describe('A 401 mid-move is refreshed once and retried (T-42)', () => {
     renderBoard();
     await screen.findByText(TITLE);
 
-    await user.selectOptions(moveControlOf(cardWithText(TITLE)), 'Interviewing');
+    await user.selectOptions(statusOf(TITLE), 'Interviewing');
 
     await waitFor(() => {
       expect(stagePuts(fetch)).toHaveLength(2);
     });
     expect(callsTo(fetch, 'POST', '/api/auth/refresh')).toHaveLength(1);
-    expect(within(regionOf('Interviewing')).getByText(TITLE)).toBeInTheDocument();
+    expect(statusOf(TITLE)).toHaveValue('interviewing');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-  });
-});
-
-// --- AC-35: drag --------------------------------------------------------------------------------------
-
-function dataTransfer(): DataTransfer {
-  const data: Record<string, string> = {};
-  return {
-    data,
-    effectAllowed: 'all',
-    dropEffect: 'move',
-    types: [],
-    setData: (type: string, value: string) => {
-      data[type] = value;
-    },
-    getData: (type: string) => data[type] ?? '',
-    setDragImage: () => undefined,
-  } as unknown as DataTransfer;
-}
-
-function draggableOf(title: string): HTMLElement {
-  const draggable = cardWithText(title).closest<HTMLElement>('[draggable="true"]');
-  if (draggable === null) {
-    throw new Error(`the card ${JSON.stringify(title)} is not draggable`);
-  }
-  return draggable;
-}
-
-function dragCardTo(title: string, column: HTMLElement): void {
-  const transfer = dataTransfer();
-  fireEvent.dragStart(draggableOf(title), { dataTransfer: transfer });
-  fireEvent.dragEnter(column, { dataTransfer: transfer });
-  fireEvent.dragOver(column, { dataTransfer: transfer });
-  fireEvent.drop(column, { dataTransfer: transfer });
-  fireEvent.dragEnd(draggableOf(title), { dataTransfer: transfer });
-}
-
-describe('Move by drag (AC-35, T-40)', () => {
-  it('dropping a card on another column issues the same request, and the same optimistic state, as the control', async () => {
-    const { fetch, release } = serveGated();
-    renderBoard();
-    await screen.findByText(TITLE);
-
-    dragCardTo(TITLE, regionOf('Offer'));
-
-    await waitFor(() => {
-      expect(within(regionOf('Offer')).getByText(TITLE)).toBeInTheDocument();
-    });
-    expect(within(regionOf('To apply')).queryByText(TITLE)).not.toBeInTheDocument();
-    const [put] = callsTo(fetch, 'PUT', `${APPLICATIONS_PATH}/:id/stage`);
-    expect(put?.path).toBe(`${APPLICATIONS_PATH}/app-1/stage`);
-    expect(put?.body).toEqual({ stage: 'offer', version: 3 });
-    release();
-  });
-
-  it('dropping on its own column sends nothing — while a drop elsewhere sends exactly one', async () => {
-    const { fetch, release } = serveGated();
-    renderBoard();
-    await screen.findByText(TITLE);
-
-    dragCardTo(TITLE, regionOf('To apply'));
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 30));
-    });
-    expect(stagePuts(fetch)).toHaveLength(0);
-
-    dragCardTo(TITLE, regionOf('Rejected'));
-    await waitFor(() => {
-      expect(stagePuts(fetch)).toHaveLength(1);
-    });
-    release();
-  });
-
-  it('every card is draggable, and the Move control stays available beside it (T-40)', async () => {
-    serve([makeCard(), otherCard(2, { stage: 'offer' })]);
-    renderBoard();
-    await screen.findByText(TITLE);
-
-    expect(draggableOf(TITLE)).toHaveAttribute('draggable', 'true');
-    expect(draggableOf('Card number 2')).toHaveAttribute('draggable', 'true');
-    expect(moveControlOf(cardWithText(TITLE))).toBeVisible();
   });
 });

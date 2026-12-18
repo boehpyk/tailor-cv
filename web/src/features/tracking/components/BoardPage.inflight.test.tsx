@@ -13,21 +13,24 @@ import {
   cardWithText,
   deferred,
   makeCard,
-  moveControlOf,
   otherCard,
-  regionOf,
   renderBoard,
+  statusSelectOf,
 } from '../test/support';
 
 import type { BoardCard } from '../types';
 import type { RouteHandler } from '@/test/accountFetch';
 
 /**
- * Slice 3.1 `/verify` r1 — five frontend defects the first suite let through:
- * focus stolen by a settling move, focus lost on a refused one, a write on card A disturbing card
- * B's in-flight move, the Edit-title button live during its own card's move, and AC-35's missing
- * drop indication. Every held request is a deferred `PUT`, so "while it is in flight" is observed.
+ * Slice 3.1 `/verify` r1 — four frontend defects the first suite let through, rewritten for the
+ * list's Status select (tracking-board-list-tabs T7, RED): focus stolen by a settling change, focus
+ * lost on a refused one, a write on row A disturbing row B's in-flight change, the Edit-title button
+ * live during its own row's change. The drop-indication cases died with drag-and-drop (ADR-0029
+ * decision 7, amended). Every held request is a deferred `PUT`, so "while it is in flight" is
+ * observed. All rows sit on the default All tab; a stage change keeps the row listed there.
  */
+
+const statusOf = (title: string): HTMLElement => statusSelectOf(cardWithText(title));
 
 const STAGE_PATH = `PUT ${APPLICATIONS_PATH}/:id/stage`;
 const A = 'Platform role at Acme';
@@ -78,9 +81,9 @@ describe('Focus after a move settles', () => {
     renderBoard();
     await screen.findByText(A);
 
-    await user.selectOptions(moveControlOf(cardWithText(A)), 'Interviewing');
+    await user.selectOptions(statusOf(A), 'Interviewing');
     await waitFor(() => {
-      expect(within(regionOf('Interviewing')).getByText(A)).toBeInTheDocument();
+      expect(statusOf(A)).toHaveValue('interviewing');
     });
     await user.click(within(cardWithText(B)).getByRole('button', { name: /edit title/i }));
     const input = screen.getByRole('textbox', { name: 'Title' });
@@ -88,36 +91,34 @@ describe('Focus after a move settles', () => {
 
     release();
     await waitFor(() => {
-      expect(screen.queryByText('Saving…')).not.toBeInTheDocument();
+      expect(statusOf(A)).toBeEnabled();
     });
     await settle();
 
     expect(input).toHaveFocus();
   });
 
-  it("positive: with focus left on the page body, it lands on the moved card's Move control", async () => {
+  it("positive: with focus left on the page body, it lands on the changed row's Status select", async () => {
     const { release } = serveGated([makeCard(), otherCard(2)]);
-    const user = userEvent.setup();
     renderBoard();
     await screen.findByText(A);
 
-    await user.selectOptions(moveControlOf(cardWithText(A)), 'Interviewing');
+    // The select is disabled while pending (AC-8) and jsdom ignores blur() on a disabled focused
+    // element, so the change is made without ever focusing the select: focus stays on the body.
+    fireEvent.change(statusOf(A), { target: { value: 'interviewing' } });
     await waitFor(() => {
-      expect(within(regionOf('Interviewing')).getByText(A)).toBeInTheDocument();
-    });
-    act(() => {
-      (document.activeElement as HTMLElement | null)?.blur();
+      expect(statusOf(A)).toHaveValue('interviewing');
     });
     expect(document.body).toHaveFocus();
 
     release();
 
     await waitFor(() => {
-      expect(moveControlOf(cardWithText(A))).toHaveFocus();
+      expect(statusOf(A)).toHaveFocus();
     });
   });
 
-  it("a refused move (409) returns focus to that card's Move control", async () => {
+  it("a refused change (409) returns focus to that row's Status select", async () => {
     const gate = deferred<null>();
     const server = boardServer({ 'user-a': [makeCard()] });
     stubAccountFetch({
@@ -131,19 +132,19 @@ describe('Focus after a move settles', () => {
     renderBoard();
     await screen.findByText(A);
 
-    await user.selectOptions(moveControlOf(cardWithText(A)), 'Interviewing');
-    // Held: the card has really left its column, so the control the user used is gone.
+    await user.selectOptions(statusOf(A), 'Interviewing');
+    // Held: the optimistic status is showing.
     await waitFor(() => {
-      expect(within(regionOf('Interviewing')).getByText(A)).toBeInTheDocument();
+      expect(statusOf(A)).toHaveValue('interviewing');
     });
     gate.resolve(null);
 
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     await waitFor(() => {
-      expect(within(regionOf('To apply')).getByText(A)).toBeInTheDocument();
+      expect(statusOf(A)).toHaveValue('to_apply');
     });
     await waitFor(() => {
-      expect(moveControlOf(cardWithText(A))).toHaveFocus();
+      expect(statusOf(A)).toHaveFocus();
     });
   });
 });
@@ -154,9 +155,9 @@ describe("A write on card A does not disturb card B's move in flight", () => {
     const user = userEvent.setup();
     renderBoard();
     await screen.findByText(A);
-    await user.selectOptions(moveControlOf(cardWithText(B)), 'Offer');
+    await user.selectOptions(statusOf(B), 'Offer');
     await waitFor(() => {
-      expect(within(regionOf('Offer')).getByText(B)).toBeInTheDocument();
+      expect(statusOf(B)).toHaveValue('offer');
     });
     const before = boardReads(fetch);
 
@@ -167,7 +168,7 @@ describe("A write on card A does not disturb card B's move in flight", () => {
     await settle();
 
     expect(boardReads(fetch)).toBe(before);
-    expect(within(regionOf('Offer')).getByText(B)).toBeInTheDocument();
+    expect(statusOf(B)).toHaveValue('offer');
 
     release();
     await waitFor(() => {
@@ -175,7 +176,7 @@ describe("A write on card A does not disturb card B's move in flight", () => {
     });
     await settle();
     expect(boardReads(fetch)).toBe(before + 1);
-    expect(within(regionOf('Offer')).getByText(B)).toBeInTheDocument();
+    expect(statusOf(B)).toHaveValue('offer');
   });
 
   it('retitling card A issues no board read until B settles, then exactly one; B never flickers back', async () => {
@@ -183,9 +184,9 @@ describe("A write on card A does not disturb card B's move in flight", () => {
     const user = userEvent.setup();
     renderBoard();
     await screen.findByText(A);
-    await user.selectOptions(moveControlOf(cardWithText(B)), 'Offer');
+    await user.selectOptions(statusOf(B), 'Offer');
     await waitFor(() => {
-      expect(within(regionOf('Offer')).getByText(B)).toBeInTheDocument();
+      expect(statusOf(B)).toHaveValue('offer');
     });
     const before = boardReads(fetch);
 
@@ -197,7 +198,7 @@ describe("A write on card A does not disturb card B's move in flight", () => {
     await settle();
 
     expect(boardReads(fetch)).toBe(before);
-    expect(within(regionOf('Offer')).getByText(B)).toBeInTheDocument();
+    expect(statusOf(B)).toHaveValue('offer');
 
     release();
     await waitFor(() => {
@@ -205,7 +206,7 @@ describe("A write on card A does not disturb card B's move in flight", () => {
     });
     await settle();
     expect(boardReads(fetch)).toBe(before + 1);
-    expect(within(regionOf('Offer')).getByText(B)).toBeInTheDocument();
+    expect(statusOf(B)).toHaveValue('offer');
   });
 
   it("while a card's own move is pending its Edit title button is disabled; another card's is not; enabled once settled", async () => {
@@ -214,7 +215,7 @@ describe("A write on card A does not disturb card B's move in flight", () => {
     renderBoard();
     await screen.findByText(A);
 
-    await user.selectOptions(moveControlOf(cardWithText(A)), 'Interviewing');
+    await user.selectOptions(statusOf(A), 'Interviewing');
 
     await waitFor(() => {
       expect(within(cardWithText(A)).getByRole('button', { name: /edit title/i })).toBeDisabled();
@@ -225,62 +226,5 @@ describe("A write on card A does not disturb card B's move in flight", () => {
     await waitFor(() => {
       expect(within(cardWithText(A)).getByRole('button', { name: /edit title/i })).toBeEnabled();
     });
-  });
-});
-
-describe('Drop indication (AC-35)', () => {
-  function dataTransfer(): DataTransfer {
-    const data: Record<string, string> = {};
-    return {
-      effectAllowed: 'all',
-      dropEffect: 'move',
-      types: [],
-      setData: (type: string, value: string) => {
-        data[type] = value;
-      },
-      getData: (type: string) => data[type] ?? '',
-      setDragImage: () => undefined,
-    } as unknown as DataTransfer;
-  }
-  const draggableOf = (title: string): HTMLElement => {
-    const found = cardWithText(title).closest<HTMLElement>('[draggable="true"]');
-    if (found === null) {
-      throw new Error('not draggable');
-    }
-    return found;
-  };
-  const isTarget = (label: string): boolean =>
-    regionOf(label).getAttribute('data-drop-target') === 'true';
-
-  it('the column under a dragged card carries data-drop-target="true"; the others do not; it clears on leave', async () => {
-    serveGated([makeCard()]);
-    renderBoard();
-    await screen.findByText(A);
-    const transfer = dataTransfer();
-
-    fireEvent.dragStart(draggableOf(A), { dataTransfer: transfer });
-    fireEvent.dragEnter(regionOf('Interviewing'), { dataTransfer: transfer });
-    fireEvent.dragOver(regionOf('Interviewing'), { dataTransfer: transfer });
-
-    expect(isTarget('Interviewing')).toBe(true);
-    expect(isTarget('To apply')).toBe(false);
-    expect(isTarget('Offer')).toBe(false);
-
-    fireEvent.dragLeave(regionOf('Interviewing'), { dataTransfer: transfer, relatedTarget: null });
-    expect(isTarget('Interviewing')).toBe(false);
-  });
-
-  it('it clears on drop', async () => {
-    serveGated([makeCard()]);
-    renderBoard();
-    await screen.findByText(A);
-    const transfer = dataTransfer();
-
-    fireEvent.dragStart(draggableOf(A), { dataTransfer: transfer });
-    fireEvent.dragEnter(regionOf('Offer'), { dataTransfer: transfer });
-    expect(isTarget('Offer')).toBe(true);
-    fireEvent.drop(regionOf('Offer'), { dataTransfer: transfer });
-
-    expect(isTarget('Offer')).toBe(false);
   });
 });

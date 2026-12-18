@@ -32,6 +32,8 @@ export const BOARD_LOADING_NOTE = 'Loading your board…';
 export const BOARD_LOAD_ERROR_NOTE = "Couldn't load your board";
 export const RETRY_LABEL = 'Retry';
 export const BOARD_EMPTY_NOTE = 'Nothing on your board yet';
+/** A stage tab with no cards — not the empty board, so the tab strip stays (AC-11). */
+export const BOARD_EMPTY_TAB_NOTE = 'No applications with this status.';
 /** The empty state's link, to `/history` (AC-32). */
 export const BOARD_EMPTY_ACTION = 'Add tailored applications from your history';
 /**
@@ -50,11 +52,6 @@ export const STAGE_LABELS: Readonly<Record<Stage, string>> = {
   rejected: 'Rejected',
   withdrawn: 'Withdrawn',
 };
-
-/** A column's heading, its count included — *"Applied (3)"* (AC-32). */
-export function columnHeading(stage: Stage, count: number): string {
-  return `${STAGE_LABELS[stage]} (${String(count)})`;
-}
 
 // --- A card ---------------------------------------------------------------------------------------
 
@@ -87,6 +84,15 @@ export function cardCvLine(card: BoardCard): string {
 
 /** *"since 5 Oct 2026"* — from `stage_changed_at`, in UTC (AC-32). */
 export function sinceCopy(stageChangedAt: string): string {
+  return `since ${utcDate(stageChangedAt)}`;
+}
+
+/** *"tracked 20 Sep 2026"* — from `tracked_at`, in UTC, beside the change date on a row. */
+export function trackedCopy(trackedAt: string): string {
+  return `tracked ${utcDate(trackedAt)}`;
+}
+
+function utcDate(iso: string): string {
   // Reassembled from parts, like `features/intake/format.ts`: 'en-US' supplies the token spellings
   // only ("Sep", where en-GB says "Sept"), the order is ours, and UTC keeps one card reading the
   // same date for everyone.
@@ -95,17 +101,14 @@ export function sinceCopy(stageChangedAt: string): string {
     month: 'short',
     year: 'numeric',
     timeZone: 'UTC',
-  }).formatToParts(new Date(stageChangedAt));
+  }).formatToParts(new Date(iso));
   const find = (type: Intl.DateTimeFormatPartTypes): string =>
     parts.find((part) => part.type === type)?.value ?? '';
-  return `since ${find('day')} ${find('month')} ${find('year')}`;
+  return `${find('day')} ${find('month')} ${find('year')}`;
 }
 
 // --- Move (AC-33, AC-34) -----------------------------------------------------------------------
 
-export const MOVE_TO_LABEL = 'Move to';
-/** The Move control while its request is on the wire (T-39). */
-export const MOVE_PENDING_LABEL = 'Saving…';
 export const MOVE_CONFLICT_NOTE =
   'This application changed in another tab — your board is up to date.';
 export const MOVE_GONE_NOTE = 'This application is no longer on your board.';

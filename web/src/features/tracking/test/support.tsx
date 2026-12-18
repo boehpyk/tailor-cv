@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { RouterProvider, createMemoryRouter } from 'react-router';
 
 import { WorkspaceScopeProvider } from '@/features/scope/WorkspaceScope';
 import { USER_A, USER_B, signedInRoutes } from '@/test/accountFetch';
@@ -11,6 +11,7 @@ import { BoardPage } from '../components/BoardPage';
 import type { RecordedCall, RouteHandler } from '@/test/accountFetch';
 import type { BoardCard, Stage, TrackedApplication } from '../types';
 import type { RenderResult } from '@testing-library/react';
+import type { createMemoryRouter as CreateMemoryRouter } from 'react-router';
 
 /**
  * Slice 3.1 test support (T27): the board's fixtures, a **stateful fake of the board routes** and the
@@ -239,28 +240,63 @@ export function boardServer(initial: Readonly<Record<string, readonly BoardCard[
 
 export interface RenderedBoard extends RenderResult {
   readonly queryClient: QueryClient;
+  /** The data router the board is mounted in: `router.state.location` / `.historyAction`, `navigate(-1)`. */
+  readonly router: ReturnType<typeof CreateMemoryRouter>;
 }
 
-/** The board page for `userId`, in account scope, as the route would mount it. */
+/**
+ * The board page for `userId`, in account scope, as the route would mount it, at `entry` (default
+ * `/board`; the list's tab and page live in its query string, AC-5). A data router, so a test can
+ * read the location and whether the last navigation pushed or replaced.
+ */
 export function renderBoard(
   userId = 'user-a',
   queryClient: QueryClient = newClient(),
+  entry = '/board',
 ): RenderedBoard {
+  const router = createMemoryRouter(
+    [
+      {
+        path: '/board',
+        element: (
+          <WorkspaceScopeProvider scope={{ kind: 'account', userId }}>
+            <BoardPage userId={userId} />
+          </WorkspaceScopeProvider>
+        ),
+      },
+      { path: '/history', element: <p>the history page</p> },
+    ],
+    { initialEntries: [entry] },
+  );
   const result = render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter>
-        <WorkspaceScopeProvider scope={{ kind: 'account', userId }}>
-          <BoardPage userId={userId} />
-        </WorkspaceScopeProvider>
-      </MemoryRouter>
+      <RouterProvider router={router} />
     </QueryClientProvider>,
   );
-  return { ...result, queryClient };
+  return { ...result, queryClient, router };
 }
 
-/** A stage's column — the labelled region whose accessible name starts with the stage's label. */
-export function regionOf(label: string): HTMLElement {
-  return screen.getByRole('region', { name: new RegExp(`^${label}\\b`) });
+/** A card dated `n` minutes before 2026-09-21T10:00Z, so cards 1..n list in numeric order, newest first. */
+export function datedCard(n: number, overrides: Partial<BoardCard> = {}): BoardCard {
+  const at = new Date(Date.UTC(2026, 8, 21, 10, 0, 0) - n * 60_000)
+    .toISOString()
+    .replace('.000Z', 'Z');
+  return otherCard(n, { stage_changed_at: at, ...overrides });
+}
+
+/** `count` cards in `stage`, numbered from `first`, listing in numeric order on every tab. */
+export function manyCards(count: number, stage: Stage = 'to_apply', first = 1): BoardCard[] {
+  return Array.from({ length: count }, (_, i) => datedCard(first + i, { stage }));
+}
+
+/** The card's Status control (AC-7): a native select labelled "Status". */
+export function statusSelectOf(card: HTMLElement): HTMLElement {
+  return within(card).getByRole('combobox', { name: 'Status' });
+}
+
+/** The board's list rows, in the order they are listed. */
+export function rowsOfPanel(): HTMLElement[] {
+  return within(screen.getByRole('tabpanel')).getAllByRole('listitem');
 }
 
 /**
@@ -277,8 +313,4 @@ export function cardWithText(text: string): HTMLElement {
     node = node.parentElement;
   }
   throw new Error(`no card contains ${JSON.stringify(text)}`);
-}
-
-export function moveControlOf(card: HTMLElement): HTMLElement {
-  return within(card).getByRole('combobox', { name: /move to/i });
 }

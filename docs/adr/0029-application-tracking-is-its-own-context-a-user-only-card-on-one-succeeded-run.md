@@ -149,3 +149,17 @@ against 50). The board query now passes `structuralSharing: shareCardsById`, kee
 card's identity by id, beside `memo(BoardCard)` and stable id-taking callbacks (`54fae03`). Measured
 after: p50 23 ms, p95 51.9 ms. The decision is unchanged; any future list that re-sorts under an
 optimistic write needs the same.
+
+## Amendment: 2026-12-18, slice `tracking-board-list-tabs` — decision 7
+
+Decision 7 is replaced. The board is no longer a set of columns: it is **one list, filtered by
+tabs** (All plus one per stage, each with its count) and **paginated 50 per page**, newest status
+change first (`stage_changed_at` desc, id as tiebreak). A card has **one move control**: a native
+`<select>` whose value is its current stage; changing it sends the same `{stage, version}` command,
+optimistically, as before. **Native drag-and-drop is removed**: with no columns there is no drop
+target, and the select already met WCAG 2.2 SC 2.5.7 alone.
+
+Filtering and paging are client-side over the **unchanged, unpaginated board query**; ADR-0024 (a)
+stands, and nothing in `domain/`, `application/` or `infrastructure/` changes. `?tab=` and `?page=`
+live in the URL (a closed stage name and an integer, no PII). `shareCardsById` (the note above)
+still applies, because a move still re-sorts the list.
