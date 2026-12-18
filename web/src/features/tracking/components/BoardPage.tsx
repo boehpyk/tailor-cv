@@ -6,6 +6,8 @@ import { holdDeadline } from '@/features/retry/hold';
 
 import { BoardCard, CARD_REMOVAL } from './BoardCard';
 import { BoardColumn } from './BoardColumn';
+import { BoardPagination } from './BoardPagination';
+import { BoardTabs } from './BoardTabs';
 import { variablesNameId } from '../hooks/boardCache';
 import {
   boardKey,
@@ -33,6 +35,7 @@ import {
 import { STAGES } from '../types';
 
 import type { CardRemoval } from './BoardCard';
+import type { BoardTab } from '../boardList';
 import type { Board, BoardCard as BoardCardData, Stage } from '../types';
 
 export interface BoardPageProps {
@@ -97,6 +100,7 @@ function BoardBody({ userId }: BoardPageProps): React.JSX.Element {
   const view = useBoard(userId);
   const queryClient = useQueryClient();
   const announcer = useMoveAnnouncer();
+  const panelId = useId();
   const [moveFailure, setMoveFailure] = useState<string | null>(null);
   const moveMutationKey = moveTrackedApplicationMutationKey(userId);
 
@@ -254,10 +258,24 @@ function BoardBody({ userId }: BoardPageProps): React.JSX.Element {
     return untrack.isError ? CARD_REMOVAL.failed : CARD_REMOVAL.idle;
   }
 
+  // SKELETON (T3): the tab, page and counts are placeholders until T8 reads them from the URL
+  // through `parseBoardView` / `boardListView` and renders the tab panel; the columns go in T9.
+  const counts: Record<BoardTab, number> = {
+    all: view.cards.length,
+    to_apply: view.byStage.to_apply.length,
+    applied: view.byStage.applied.length,
+    interviewing: view.byStage.interviewing.length,
+    offer: view.byStage.offer.length,
+    rejected: view.byStage.rejected.length,
+    withdrawn: view.byStage.withdrawn.length,
+  };
+  const noop = (): void => undefined;
+
   return (
     <div className="space-y-3">
       {liveRegion}
       {failureNotice}
+      <BoardTabs selected="all" counts={counts} onSelect={noop} panelId={panelId} />
       {/* Stacked below `sm` — one column, grouped by stage (4c); a grid up to `lg`; one row of six
           from `lg`, scrolling inside its own container so the page itself never scrolls sideways
           (AC-40). */}
@@ -286,6 +304,7 @@ function BoardBody({ userId }: BoardPageProps): React.JSX.Element {
           </BoardColumn>
         ))}
       </div>
+      <BoardPagination page={1} pageCount={1} onPage={noop} />
     </div>
   );
 }
