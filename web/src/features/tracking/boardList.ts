@@ -1,4 +1,4 @@
-import type { BoardCard, Stage } from './types';
+import { STAGES, type BoardCard, type Stage } from './types';
 
 /** Rows per board page — a constant, not a setting (technical plan). */
 export const BOARD_PAGE_SIZE = 50;
@@ -24,9 +24,19 @@ export interface BoardListView {
  * `?tab=` / `?page=` → a valid view: an unknown tab is `'all'`; a page that is not
  * `/^[1-9]\d{0,3}$/` is 1.
  */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- SKELETON (T2), implemented in T5
-export function parseBoardView(_params: URLSearchParams): BoardViewParams {
-  throw new Error('not implemented');
+export function parseBoardView(params: URLSearchParams): BoardViewParams {
+  const tabParam = params.get('tab');
+  const tab = STAGES.find((s) => s === tabParam) ?? 'all';
+  const pageParam = params.get('page') ?? '';
+  const page = /^[1-9]\d{0,3}$/.test(pageParam) ? Number(pageParam) : 1;
+  return { tab, page };
+}
+
+function newestFirst(a: BoardCard, b: BoardCard): number {
+  if (a.stage_changed_at !== b.stage_changed_at) {
+    return Date.parse(b.stage_changed_at) - Date.parse(a.stage_changed_at);
+  }
+  return a.id < b.id ? 1 : a.id > b.id ? -1 : 0;
 }
 
 /**
@@ -34,11 +44,21 @@ export function parseBoardView(_params: URLSearchParams): BoardViewParams {
  * cache's array), clamp `page` to `[1, max(1, pageCount)]`, slice one page.
  */
 export function boardListView(
-  _cards: readonly BoardCard[],
-  _tab: BoardTab,
-  _page: number,
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- SKELETON (T2), implemented in T5
-  _pageSize: number = BOARD_PAGE_SIZE,
+  cards: readonly BoardCard[],
+  tab: BoardTab,
+  page: number,
+  pageSize: number = BOARD_PAGE_SIZE,
 ): BoardListView {
-  throw new Error('not implemented');
+  const counts = Object.fromEntries([
+    ['all', cards.length],
+    ...STAGES.map((s) => [s, 0]),
+  ]) as Record<BoardTab, number>;
+  for (const c of cards) counts[c.stage] += 1;
+
+  // filter() returns a fresh array, so sort() never touches the cache's.
+  const shown = cards.filter((c) => tab === 'all' || c.stage === tab).sort(newestFirst);
+  const pageCount = Math.ceil(shown.length / pageSize);
+  const clamped = Math.min(Math.max(1, page), Math.max(1, pageCount));
+  const start = (clamped - 1) * pageSize;
+  return { rows: shown.slice(start, start + pageSize), page: clamped, pageCount, counts };
 }
