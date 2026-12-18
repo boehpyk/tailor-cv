@@ -299,11 +299,6 @@ export function rowsOfPanel(): HTMLElement[] {
   return within(screen.getByRole('tabpanel')).getAllByRole('listitem');
 }
 
-/** A stage's column — the labelled region whose accessible name starts with the stage's label. */
-export function regionOf(label: string): HTMLElement {
-  return screen.getByRole('region', { name: new RegExp(`^${label}\\b`) });
-}
-
 /**
  * The card whose visible text is `text` — found by climbing from that text to the first ancestor
  * that holds exactly one *Remove from board* button, so the helper says nothing about the card's
@@ -318,8 +313,4 @@ export function cardWithText(text: string): HTMLElement {
     node = node.parentElement;
   }
   throw new Error(`no card contains ${JSON.stringify(text)}`);
-}
-
-export function moveControlOf(card: HTMLElement): HTMLElement {
-  return within(card).getByRole('combobox', { name: /move to/i });
 }

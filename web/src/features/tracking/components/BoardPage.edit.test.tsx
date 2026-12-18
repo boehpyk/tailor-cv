@@ -14,7 +14,6 @@ import {
   deferred,
   makeCard,
   otherCard,
-  regionOf,
   renderBoard,
 } from '../test/support';
 
@@ -209,7 +208,7 @@ describe('Untrack (AC-37)', () => {
       `${APPLICATIONS_PATH}/app-1`,
     );
     expect(screen.getByText('Removing…')).toBeInTheDocument();
-    expect(within(regionOf('To apply')).getByText(TITLE)).toBeInTheDocument();
+    expect(within(screen.getByRole('tabpanel')).getByText(TITLE)).toBeInTheDocument();
     gate.resolve(null);
     await waitFor(() => {
       expect(screen.queryByText(TITLE)).not.toBeInTheDocument();
@@ -268,7 +267,7 @@ describe('Untrack (AC-37)', () => {
     );
 
     expect(await screen.findByText('Not removed — try again.')).toBeInTheDocument();
-    expect(within(regionOf('To apply')).getByText(TITLE)).toBeInTheDocument();
+    expect(within(screen.getByRole('tabpanel')).getByText(TITLE)).toBeInTheDocument();
     expect(screen.queryByText('Removing…')).not.toBeInTheDocument();
     expect(
       within(cardWithText(TITLE)).getByRole('button', { name: /remove from board/i }),
