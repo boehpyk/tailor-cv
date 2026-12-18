@@ -61,8 +61,13 @@ existing retitle, and the rate is measured by `make eval` against the corpus's k
 `job_title = COALESCE(run's guessed title, fetched page title)`. That puts typed-beats-guessed in one
 place. The client owns only the display order:
 
-- board: card title → `company` → `job_title` → preview → *"Untitled application"*;
-- history: `company` → `job_title` → preview → *"Job posting unavailable"*.
+- board: card title → `company` → `job_title` → `title` → preview → *"Untitled application"*;
+- history: `company` → `job_title` → `title` → preview → *"Job posting unavailable"*.
+
+**Amended at implementation (2026-12-18):** the fetched page `title` stays in the client chain as the
+last fallback before the preview, although `job_title` already coalesces it. During the deploy window
+an old API sends no `job_title`, and pre-slice rows must read exactly as before (no backfill, decision
+6), so dropping `title` from the chain would have shown a preview where a title used to be.
 
 **6. No backfill.** Existing postings and runs keep `NULL`, and their cards read exactly as before
 (fetched title, else preview). The migration is expand-only: three nullable columns and one CHECK.

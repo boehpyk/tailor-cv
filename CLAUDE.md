@@ -20,10 +20,11 @@ Vite · Tailwind v4 · TanStack Query · TipTap · Docker Compose · Traefik · 
 
 ## Status
 
-**Slice `tailoring-preserve-cv-formatting` is verified (2026-11-11, PASS round 1) on
-`feature/tailoring-preserve-cv-formatting`, not yet released** (ADR-0044, no
-migration; HISTORY.md). Twenty-four slices have shipped: 1.1–1.6, 2.1–2.5, 3.1–3.3, 4.1–4.4, 5.1, 5.2, `__Host-tc_guest`,
-`web-design-refresh`, `domain-fixcv-app` and `brand-fixcv`. The latest released is
+**Slice `posting-company-name` is implemented (2026-12-18, T1–T23), not yet verified** on
+`feature/posting-company-name` (ADR-0045, migration `077e6e5d52e8`; HISTORY.md). Before it,
+`tailoring-preserve-cv-formatting` (ADR-0044, no migration) was released 2026-11-11 (PR #49, `6b22d1b`,
+run 43106662234). Twenty-five slices have shipped: 1.1–1.6, 2.1–2.5, 3.1–3.3, 4.1–4.4, 5.1, 5.2, `__Host-tc_guest`,
+`web-design-refresh`, `domain-fixcv-app`, `brand-fixcv` and `tailoring-preserve-cv-formatting`. The latest released is
 **`credits-and-demand-test`** (slice 5.2: one credit per account, refund on failure, the pack demand
 test; ADR-0042/0043, migration `9d2cb5b8ec5f`, PR #47, `b45db12`), released 2026-11-09 (run 42698144865).
 Before it, **`fit-score`** (slice 5.1, a free Gemini fit score, one additive migration, PR #45,
@@ -320,6 +321,7 @@ The evidence, commit ids and measurements behind each line are in **[LESSONS.md]
   uploaded file (sniff bytes, cap size, generated name), the job URL (SSRF), and the LLM's output
   (sanitize before HTML/PDF).
 - **`ExtractedText` keeps a CV's lines, and a DOCX's text is Markdown** (headings, bold, bullets; ADR-0044), read only by a model, so nothing escapes it.
+- **A guess lives on the run that made it** (ADR-0045): an optional LLM output field degrades to `None` and never fails a run.
 - **A flat tailored CV is refused as `document_flat` in the parser**, never in `TailoredCv`: stored flat runs must still load (ADR-0004, amended).
 
 **React**
