@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -100,16 +100,14 @@ describe('Focus after a move settles', () => {
 
   it("positive: with focus left on the page body, it lands on the changed row's Status select", async () => {
     const { release } = serveGated([makeCard(), otherCard(2)]);
-    const user = userEvent.setup();
     renderBoard();
     await screen.findByText(A);
 
-    await user.selectOptions(statusOf(A), 'Interviewing');
+    // The select is disabled while pending (AC-8) and jsdom ignores blur() on a disabled focused
+    // element, so the change is made without ever focusing the select: focus stays on the body.
+    fireEvent.change(statusOf(A), { target: { value: 'interviewing' } });
     await waitFor(() => {
       expect(statusOf(A)).toHaveValue('interviewing');
-    });
-    act(() => {
-      (document.activeElement as HTMLElement | null)?.blur();
     });
     expect(document.body).toHaveFocus();
 

@@ -106,7 +106,8 @@ describe('tracking-board-list-tabs — the tab strip is a labelled tablist (AC-2
       ),
     );
     renderBoard();
-    await screen.findByText('T0');
+    // Same stage_changed_at, so the id-descending tiebreak puts a0 (T0) on page 2; T50 is on page 1.
+    await screen.findByText('T50');
 
     const nav = screen.getByRole('navigation', { name: 'Board pages' });
     expect(within(nav).getByRole('button', { name: /previous/i })).toBeInTheDocument();
