@@ -10,15 +10,21 @@ import {
   boardServer,
   cardWithText,
   deferred,
-  moveControlOf,
   otherCard,
   renderBoard,
+  statusSelectOf,
 } from '../test/support';
 
 import type { BoardCard } from '../types';
 import type * as CardTitleEditorModule from './CardTitleEditor';
 
 /**
+ * tracking-board-list-tabs T6 (RED): the list keeps 3.1's AC-44 — a change of status re-renders the
+ * changed row and no other, however big the board. The moved row is the last one of page 1 (rows past
+ * 50 are not mounted), and the move gives it the newest date so it jumps to the front of All and
+ * shifts every other row's index — the case positional sharing gets wrong. Moved through the Status
+ * select, not the old Move to; "in flight" is the select being disabled, not "Saving…".
+ *
  * AC-44 guard: an optimistic move re-renders the moved card and nothing else, however big the board.
  *
  * **How the render is counted without touching production code.** `BoardCard` renders exactly one
@@ -83,21 +89,22 @@ async function moveLastCard(n: number): Promise<{ moved: number; others: number 
   });
   const user = userEvent.setup();
   renderBoard();
-  const lastTitle = `Card number ${String(n)}`;
+  const last = Math.min(n, 50);
+  const lastTitle = `Card number ${String(last)}`;
   await screen.findByText(lastTitle);
   await screen.findByText('Card number 1');
 
   renders.clear();
-  await user.selectOptions(moveControlOf(cardWithText(lastTitle)), 'Interviewing');
+  await user.selectOptions(statusSelectOf(cardWithText(lastTitle)), 'Interviewing');
   await waitFor(() => {
-    expect(screen.getByText('Saving…')).toBeInTheDocument();
+    expect(statusSelectOf(cardWithText(lastTitle))).toBeDisabled();
   });
-  const movedId = `app-${String(n)}`;
+  const movedId = `app-${String(last)}`;
   const moved = renders.get(movedId) ?? 0;
   const others = [...renders].filter(([id]) => id !== movedId).reduce((sum, [, c]) => sum + c, 0);
   gate.resolve(null);
   await waitFor(() => {
-    expect(screen.queryByText('Saving…')).not.toBeInTheDocument();
+    expect(statusSelectOf(cardWithText(lastTitle))).toBeEnabled();
   });
   return { moved, others };
 }

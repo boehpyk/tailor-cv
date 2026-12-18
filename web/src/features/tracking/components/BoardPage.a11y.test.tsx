@@ -13,15 +13,17 @@ import {
   boardServer,
   cardWithText,
   makeCard,
-  moveControlOf,
   renderBoard,
+  statusSelectOf,
 } from '../test/support';
 
 import type { BoardCard } from '../types';
 import type { RouteHandler } from '@/test/accountFetch';
 
 /**
- * T29 (`qa`, test-after) — AC-40: accessibility and link safety of the board.
+ * T29 (`qa`, test-after) — AC-40: accessibility and link safety of the board; rewritten for the list
+ * in tracking-board-list-tabs T6 (RED): the tablist and panel replace the six regions, the Status
+ * select replaces Move to (AC-7), and AC-12's "no sideways scroll" is the tab strip wrapping.
  *
  * Every assertion below was observed red under a named mutation of production code, restored
  * byte-exact (`git diff --stat -- web/src` empty afterwards). Mutation → red is written beside each
@@ -63,39 +65,67 @@ afterEach(() => {
   __resetForTests();
 });
 
-describe('AC-40 — columns are labelled regions in board order', () => {
-  it('exposes exactly six regions, named for their stage with a count, in STAGES order', async () => {
+describe('tracking-board-list-tabs — the tab strip is a labelled tablist (AC-2, AC-12)', () => {
+  it('exposes one tablist, seven named tabs in order, and one panel named by the active tab; no column regions remain', async () => {
     serve([makeCard()]);
     renderBoard();
     await screen.findByText(TITLE);
 
-    const regions = screen.getAllByRole('region');
+    expect(screen.getByRole('tablist')).toHaveAccessibleName('Filter by status');
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(
+      ['All', ...STAGES_IN_ORDER].map(
+        (label) => `${label} (${label === 'All' || label === 'To apply' ? '1' : '0'})`,
+      ),
+    );
+    expect(screen.getAllByRole('tabpanel')).toHaveLength(1);
+    expect(screen.getByRole('tabpanel')).toHaveAccessibleName('All (1)');
+    expect(screen.queryAllByRole('region')).toHaveLength(0);
+  });
 
-    // MUT: BoardColumn.tsx — delete `aria-labelledby={headingId}` → names are '' → red.
-    // MUT: BoardPage.tsx — the outer `div` gained `role="region" aria-label=…` → seven regions → red.
-    expect(regions.map((region) => region.getAttribute('aria-labelledby') ?? '')).not.toContain('');
-    expect(regions).toHaveLength(6);
-    STAGES_IN_ORDER.forEach((label, index) => {
-      const count = label === 'To apply' ? 1 : 0;
-      expect(regions[index]).toHaveAccessibleName(`${label} (${String(count)})`);
-    });
+  it('the strip wraps inside itself: no unprefixed overflow-x or nowrap on the tablist, and flex-wrap present (AC-12)', async () => {
+    serve([makeCard()]);
+    renderBoard();
+    await screen.findByText(TITLE);
+
+    const tokens = screen
+      .getByRole('tablist')
+      .className.split(/\s+/)
+      .filter((token) => token !== '' && !token.includes(':'));
+    expect(tokens).toContain('flex-wrap');
+    expect(tokens.filter((token) => /^overflow-x-|^flex-nowrap$|^w-max$/.test(token))).toEqual([]);
+  });
+
+  it('the pagination, when shown, is a navigation landmark named "Board pages" with named buttons', async () => {
+    serve(
+      Array.from({ length: 51 }, (_, i) =>
+        makeCard({
+          id: `a${String(i)}`,
+          tailoring_run_id: `r${String(i)}`,
+          title: `T${String(i)}`,
+        }),
+      ),
+    );
+    renderBoard();
+    await screen.findByText('T0');
+
+    const nav = screen.getByRole('navigation', { name: 'Board pages' });
+    expect(within(nav).getByRole('button', { name: /previous/i })).toBeInTheDocument();
+    expect(within(nav).getByRole('button', { name: /next/i })).toBeInTheDocument();
   });
 });
 
 describe('AC-40 — every control is labelled, and says which card it belongs to', () => {
-  it('Move to is a native <select> with an accessible name, described by the card title', async () => {
+  it('Status is a native <select> with an accessible name, valued at the stage, described by the card title (AC-7)', async () => {
     serve([makeCard()]);
     renderBoard();
     await screen.findByText(TITLE);
 
-    const move = moveControlOf(cardWithText(TITLE));
+    const status = statusSelectOf(cardWithText(TITLE));
 
-    // MUT: MoveToControl.tsx — `<select>` → `<div role="combobox" tabIndex={0}>` (both tags) → tagName red.
-    // MUT: MoveToControl.tsx — delete `aria-label={MOVE_TO_LABEL}` → no combobox named "Move to" → red.
-    // MUT: BoardCard.tsx — delete `describedBy={titleId}` on `MoveToControl` → description '' → red.
-    expect(move.tagName).toBe('SELECT');
-    expect(move).toHaveAccessibleName('Move to');
-    expect(descriptionOf(move)).toBe(TITLE);
+    expect(status.tagName).toBe('SELECT');
+    expect(status).toHaveAccessibleName('Status');
+    expect(status).toHaveValue('to_apply');
+    expect(descriptionOf(status)).toBe(TITLE);
   });
 
   it('Edit title and Remove from board are described by the same card title', async () => {
@@ -127,7 +157,7 @@ describe('AC-40 — every control is labelled, and says which card it belongs to
     await screen.findByText('Acme Corp');
     const element = cardWithText('Acme Corp');
 
-    expect(descriptionOf(moveControlOf(element))).toBe('Acme Corp');
+    expect(descriptionOf(statusSelectOf(element))).toBe('Acme Corp');
     expect(descriptionOf(within(element).getByRole('button', { name: 'Edit title' }))).toBe(
       'Acme Corp',
     );
@@ -280,49 +310,5 @@ describe('AC-40 — the posting link renders only for http(s)', () => {
     expect(card.querySelector('a[href]:not([href^="/"])')).toBeNull();
     // Positive control: the same card still has its own internal link, so "no link" is not "no card".
     expect(within(card).getByRole('link', { name: 'Open tailored CV' })).toBeInTheDocument();
-  });
-});
-
-describe('AC-40 — at 360 px the columns stack (the classes that produce it)', () => {
-  /** jsdom computes no layout, so this asserts the Tailwind structure: the base (unprefixed) rule. */
-  function unprefixed(element: Element): string[] {
-    return element.className.split(/\s+/).filter((token) => token !== '' && !token.includes(':'));
-  }
-
-  it('the six columns share one container whose unprefixed classes are a vertical grid, with no sideways scroll or fixed width below lg', async () => {
-    serve([makeCard()]);
-    renderBoard();
-    await screen.findByText(TITLE);
-
-    const regions = screen.getAllByRole('region');
-    const container = regions[0]?.parentElement;
-    if (container === null || container === undefined) {
-      throw new Error('regions have no parent');
-    }
-    const base = unprefixed(container);
-
-    // MUT: BoardPage.tsx — `grid gap-3 sm:grid-cols-2 lg:flex lg:overflow-x-auto` →
-    // `flex overflow-x-auto` (the row at every width) → `grid` missing, `flex` present → red.
-    // MUT: BoardPage.tsx — `grid-cols-2` unprefixed → two columns at 360 px → red.
-    expect(regions.every((region) => region.parentElement === container)).toBe(true);
-    expect(base).toContain('grid');
-    expect(base).not.toContain('flex');
-    expect(base.filter((token) => /^grid-cols-|^overflow-x-|^overflow-/.test(token))).toEqual([]);
-    expect(container.className).toContain('sm:grid-cols-2');
-    expect(container.className).toContain('lg:overflow-x-auto');
-  });
-
-  it('a column has no unprefixed width or shrink rule, so it takes the full stacked width', async () => {
-    serve([makeCard()]);
-    renderBoard();
-    await screen.findByText(TITLE);
-
-    // MUT: BoardColumn.tsx — `lg:w-64 lg:shrink-0` → `w-64 shrink-0` → a 16 rem column at 360 px → red.
-    for (const region of screen.getAllByRole('region')) {
-      expect(
-        unprefixed(region).filter((token) => /^(?:min-|max-)?w-|^shrink-/.test(token)),
-      ).toEqual([]);
-      expect(region.className).toContain('lg:w-64');
-    }
   });
 });
