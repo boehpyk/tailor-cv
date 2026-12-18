@@ -1216,6 +1216,27 @@ in [FORboehpyk.md](./FORboehpyk.md).
 >   `invalid_company_name` sentence, not client copy keyed by code. Noted, pre-existing: the history
 >   row's Delete has no `aria-describedby` naming the posting.
 >
+> - **`tracking-board-list-tabs`** (owner request, outside the phase numbering; approved 2026-12-18,
+>   OQ-1 = B (sort by `stage_changed_at`), OQ-2..5 on recommendation; implemented 2026-12-18 on
+>   `feature/tracking-board-list-tabs`; **frontend only**: no endpoint, migration or setting) — `/board`
+>   stops being six columns that scroll sideways and becomes **one list under a tab strip** (All + one
+>   tab per status, each with its count), 50 cards a page, sorted by change date newest first (ties by
+>   id), status changed by a native `<select>`. Tab and page live in the URL (`?tab=`, `?page=`; All
+>   and page 1 drop the parameter), so Back and reload work; a page past the last is clamped with
+>   `replace`. **ADR-0029 decision 7 amended** (`bff6d71`): drag-and-drop and *Move to* are gone
+>   (`useCardDrag`, `BoardColumn`, `MoveToControl` deleted, `ecd6669`; AC-15's grep test `f9f5192`).
+>   The pure part is `boardList.ts` (`parseBoardView`, `boardListView`: filter, sort a copy, paginate).
+>   **Commits (RED → GREEN):** skeletons `b256e30`, `191ab75`; RED `866d1fd` → GREEN `e7574c1`; RED
+>   `71a235f`, `39fef87`, correction `3ba56fc`, row-markup migration `488e743` → GREEN `43a574b`;
+>   AC-9 page-≥2 focus pinned after `/verify` (`e9c97a1`, mutation-checked).
+>   **`/verify` 2026-12-18:** `make check` green (Vitest 2038/2038); every RED carries an assertion
+>   failure and no GREEN commit touched a test. The reviewer's MAJOR was **the spec contradicting
+>   itself**: AC-3 sorted by change date *and* said "a status change does not reorder All", which no
+>   code can do. The owner chose the code: **AC-3, AC-6, AC-9 and F-12 amended to match it** (a status
+>   change moves the row to the top of All; `page` must be 1–4 digits, so `?page=99999` is page 1; a
+>   row leaves a status tab optimistically; on All page ≥ 2 the re-sorted row leaves the page and focus
+>   takes the neighbour rule). T11 manual pass by the owner on the dev stack with 120 seeded cards.
+>
 > **1.6's `/verify` took three rounds and found four gaps a green suite of 1423 was happy with — and all
 > four were the same *kind* of gap: something the spec promised that no test asserted.**
 > - **The beat entry and its task had no test at all.** AC-25…AC-29 were entirely unasserted,

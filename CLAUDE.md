@@ -23,7 +23,9 @@ Vite · Tailwind v4 · TanStack Query · TipTap · Docker Compose · Traefik · 
 **Slice `posting-company-name` was released 2026-12-18** (PR #50, `c314fca`, run 50269577238;
 ADR-0045, migration `077e6e5d52e8`; HISTORY.md), the latest released. Before it,
 `tailoring-preserve-cv-formatting` (ADR-0044, no migration) was released 2026-11-11 (PR #49, `6b22d1b`,
-run 43106662234). Twenty-six slices have shipped: 1.1–1.6, 2.1–2.5, 3.1–3.3, 4.1–4.4, 5.1, 5.2, `__Host-tc_guest`,
+run 43106662234). **In flight:** `tracking-board-list-tabs` (`/board` as a tabbed, paginated list
+with a status select; frontend only; ADR-0029 decision 7 amended), verified 2026-12-18, not yet merged.
+Twenty-six slices have shipped: 1.1–1.6, 2.1–2.5, 3.1–3.3, 4.1–4.4, 5.1, 5.2, `__Host-tc_guest`,
 `web-design-refresh`, `domain-fixcv-app`, `brand-fixcv`, `tailoring-preserve-cv-formatting` and `posting-company-name`.
 Before that, **`credits-and-demand-test`** (slice 5.2: one credit per account, refund on failure, the pack demand
 test; ADR-0042/0043, migration `9d2cb5b8ec5f`, PR #47, `b45db12`), released 2026-11-09 (run 42698144865).
