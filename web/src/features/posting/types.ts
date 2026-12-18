@@ -45,7 +45,7 @@ export interface JobPosting {
   readonly source: PostingSource;
   readonly source_url: string | null;
   readonly title: string | null;
-  /** The company the user typed, else the model's guess; `null` when neither (ADR-0045). */
+  /** The company the user typed, or `null`. Never the model's guess: that reaches only board and history postings (ADR-0045). */
   readonly company: string | null;
   readonly character_count: number;
   readonly text: string;
@@ -70,7 +70,7 @@ export interface JobPostingSummary {
   readonly source: PostingSource;
   readonly source_url: string | null;
   readonly title: string | null;
-  /** The company the user typed, else the model's guess; `null` when neither (ADR-0045). */
+  /** The company the user typed, or `null`. Never the model's guess: that reaches only board and history postings (ADR-0045). */
   readonly company: string | null;
   readonly character_count: number;
   readonly preview: string;

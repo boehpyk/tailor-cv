@@ -20,7 +20,7 @@ Vite · Tailwind v4 · TanStack Query · TipTap · Docker Compose · Traefik · 
 
 ## Status
 
-**Slice `posting-company-name` is implemented (2026-12-18, T1–T23), not yet verified** on
+**Slice `posting-company-name` is verified (2026-12-18, PASS round 1), not yet released** on
 `feature/posting-company-name` (ADR-0045, migration `077e6e5d52e8`; HISTORY.md). Before it,
 `tailoring-preserve-cv-formatting` (ADR-0044, no migration) was released 2026-11-11 (PR #49, `6b22d1b`,
 run 43106662234). Twenty-five slices have shipped: 1.1–1.6, 2.1–2.5, 3.1–3.3, 4.1–4.4, 5.1, 5.2, `__Host-tc_guest`,

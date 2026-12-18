@@ -1165,7 +1165,7 @@ in [FORboehpyk.md](./FORboehpyk.md).
 >
 > - **`posting-company-name`** (owner request, outside the phase numbering; grilled, then approved
 >   2026-12-17 as written, all six OQs on recommendation; implemented 2026-12-17 to 2026-12-18, T1–T23
->   on `feature/posting-company-name` from `main` at `6b22d1b`; **not yet verified, not released**;
+>   on `feature/posting-company-name` from `main` at `6b22d1b`; **verified 2026-12-18 (`/verify` PASS round 1), not released**;
 >   one additive migration, **`077e6e5d52e8`**) — an optional **company name** typed next to the
 >   posting (paste and link, both workspaces); when empty, the **existing** tailoring call guesses the
 >   company and the job title (two optional, nullable output keys; no second call, no heuristic). The
@@ -1206,6 +1206,15 @@ in [FORboehpyk.md](./FORboehpyk.md).
 >   and a long title). Pair 11 kept 7/7 headings and 10/12 bold (v5: 12/12; the check passes). v5
 >   baseline (2026-11-11): 10/11 (pair 09 timed out), p50 5,734, p95 6,719; pair 09 now succeeds in
 >   6,637 ms.
+>   **`/verify` (2026-12-18): reviewer PASS, round 1**, no CRITICAL/MAJOR; every AC and F row matched
+>   to code and a test; every RED carries an assertion failure and no GREEN commit touched a test.
+>   MINORs fixed: AC-8/F-10 spec text amended (a whitespace control in `job_title` is collapsed, not
+>   refused); the web type comment on `JobPosting.company` (typed only, never the guess); F-1's
+>   "invalid company still spends the create budget" pinned (`92e3579`, guest and account). MINORs
+>   left: AC-18's token half is unproven (no v5 median recorded to compare); the T13 prompt test's
+>   signature/version edits sat in the prompt commit, not a skeleton; the field shows the server's
+>   `invalid_company_name` sentence, not client copy keyed by code. Noted, pre-existing: the history
+>   row's Delete has no `aria-describedby` naming the posting.
 >
 > **1.6's `/verify` took three rounds and found four gaps a green suite of 1423 was happy with — and all
 > four were the same *kind* of gap: something the spec promised that no test asserted.**
