@@ -32,7 +32,7 @@ from tailorcraft.application.posting.capture_job_posting import (
 from tailorcraft.domain.identity.ownership import Owner
 from tailorcraft.domain.posting.job_posting import JobPosting
 from tailorcraft.domain.posting.ports import JobPostingRepository
-from tailorcraft.domain.posting.value_objects import JobPostingText, SourceUrl
+from tailorcraft.domain.posting.value_objects import CompanyName, JobPostingText, SourceUrl
 from tailorcraft.domain.shared.errors import DomainError
 from tailorcraft.infrastructure.api.errors import domain_error_to_http_exception
 from tailorcraft.infrastructure.api.schemas.posting import (
@@ -66,6 +66,7 @@ def to_response(posting: JobPosting, expires_at: datetime | None) -> JobPostingR
         source=posting.source,
         source_url=posting.source_url.value if posting.source_url is not None else None,
         title=posting.title.value if posting.title is not None else None,
+        company=posting.company.value if posting.company is not None else None,
         character_count=posting.text.character_count,
         text=posting.text.value,
         created_at=posting.created_at,
@@ -85,6 +86,7 @@ def to_summary(posting: JobPosting, expires_at: datetime | None) -> JobPostingSu
         source=posting.source,
         source_url=posting.source_url.value if posting.source_url is not None else None,
         title=posting.title.value if posting.title is not None else None,
+        company=posting.company.value if posting.company is not None else None,
         character_count=posting.text.character_count,
         preview=text[:PREVIEW_CHARACTERS],
         created_at=posting.created_at,
@@ -178,10 +180,12 @@ async def create_job_posting(
     # This is also where `file:///etc/passwd` dies (ADR-0012 obligation 1): the type refuses it, so
     # the fetch counters are never even reached for a URL we would not have fetched.
     try:
+        # ADR-0045, F-3 (OQ-5): absent or blank means no company; anything else must be a name.
+        company = CompanyName(body.company) if body.company and body.company.strip() else None
         command = (
-            PasteJobPostingCommand(owner=requester, text=JobPostingText(body.text))
+            PasteJobPostingCommand(owner=requester, text=JobPostingText(body.text), company=company)
             if body.source == "pasted"
-            else FetchJobPostingCommand(owner=requester, url=SourceUrl(body.url))
+            else FetchJobPostingCommand(owner=requester, url=SourceUrl(body.url), company=company)
         )
     except DomainError as exc:
         raise domain_error_to_http_exception(exc) from exc

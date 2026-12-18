@@ -55,7 +55,7 @@ from tailorcraft.application.tailoring.execute_tailoring_run import (
 from tailorcraft.domain.export.value_objects import ExportFormat, ExportJobId, LayoutTemplate
 from tailorcraft.domain.identity.ownership import GuestOwner, UserOwner
 from tailorcraft.domain.intake.value_objects import BaseCvLabel, ExtractedText
-from tailorcraft.domain.posting.value_objects import JobPostingText
+from tailorcraft.domain.posting.value_objects import CompanyName, JobPostingText
 from tailorcraft.domain.tailoring.value_objects import (
     TailoredDocumentKind,
     TailoredDraft,
@@ -173,7 +173,9 @@ class _ClaimingLlm:
         self.status_at_claim: str | None = None
         self.claim: Response | None = None
 
-    async def tailor(self, cv: ExtractedText, posting: JobPostingText) -> TailoredDraft:
+    async def tailor(
+        self, cv: ExtractedText, posting: JobPostingText, company: CompanyName | None
+    ) -> TailoredDraft:
         self.calls += 1
         row = await _row(self._world.engine, "tailoring_run", self._run_id.value)
         self.status_at_claim = str(row["status"])

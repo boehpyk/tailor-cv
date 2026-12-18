@@ -83,6 +83,34 @@ def mentions(text: str, name: str) -> bool:
     return re.search(pattern, text, flags=re.IGNORECASE) is not None
 
 
+# The posting guess (ADR-0045, AC-19). Four verdicts for a guessed company, in the order they are
+# decided: no guess at all, a guess the posting never says (invented: AC-19 wants zero), a guess
+# naming the pair's company or an alias, and anything else.
+GUESS_NONE: Final = "none"
+GUESS_INVENTED: Final = "invented"
+GUESS_CORRECT: Final = "correct"
+GUESS_WRONG: Final = "wrong"
+
+
+def _same_name(a: str, b: str) -> bool:
+    return " ".join(a.split()).casefold() == " ".join(b.split()).casefold()
+
+
+def company_guess_verdict(guess: str | None, posting_text: str, names: Sequence[str]) -> str:
+    """`GUESS_*` for one guessed company against the posting it was read from and its known names."""
+    if guess is None:
+        return GUESS_NONE
+    if not mentions(posting_text, guess):
+        return GUESS_INVENTED
+    return GUESS_CORRECT if any(_same_name(guess, name) for name in names) else GUESS_WRONG
+
+
+def title_guess_matches(guess: str | None, title: str) -> bool | None:
+    """Whether the guessed job title is the corpus title (normalized, any case); `None` if no guess.
+    Reported only, with no threshold (technical plan)."""
+    return None if guess is None else _same_name(guess, title)
+
+
 @dataclass(frozen=True, slots=True)
 class Scope:
     """The part of a document a check searched, and whether it is the part that was asked for."""

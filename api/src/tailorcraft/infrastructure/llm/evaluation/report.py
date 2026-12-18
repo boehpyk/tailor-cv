@@ -14,7 +14,11 @@ from typing import Final, TextIO
 
 from tailorcraft.infrastructure.llm.evaluation.checks import (
     CONSTITUTION_BUDGET_MS,
+    GUESS_CORRECT,
+    GUESS_INVENTED,
     PLUMBING_BOUND_MS,
+    company_guess_verdict,
+    title_guess_matches,
 )
 from tailorcraft.infrastructure.llm.evaluation.corpus import Corpus, CorpusPair
 from tailorcraft.infrastructure.llm.evaluation.results import (
@@ -81,7 +85,9 @@ def render_corpus(
     _emit(out)
     _emit(out, f"  {'pair':<6}{'cv':<28}{'cv chars':>10}  {'posting':<34}{'chars':>8}{'prompt':>9}")
     for pair in pairs:
-        prompt_characters = len(build_tailoring_prompt(pair.cv.text.value, pair.posting.text.value))
+        prompt_characters = len(
+            build_tailoring_prompt(pair.cv.text.value, pair.posting.text.value, None)
+        )
         _emit(
             out,
             f"  {pair.id:<6}{pair.cv.id:<28}{pair.cv.text.character_count:>10,}  "
@@ -377,6 +383,7 @@ def render_summary(
         f"  (plumbing bound {PLUMBING_BOUND_MS:,} ms is AC-20(a)'s asserted ceiling; budget "
         f"{CONSTITUTION_BUDGET_MS:,} ms is Constitution section 7)",
     )
+    _render_guesses(out, results)
     _emit(out)
     _emit(
         out,
@@ -384,6 +391,40 @@ def render_summary(
         + ("" if verdict is None or verdict.within else ", over budget")
         + ("" if verdict is not None else ", no budget verdict")
         + ". Exit 0 would mean only that the cheap checks passed -- read the documents.",
+    )
+
+
+def _render_guesses(out: TextIO, results: Sequence[PairResult]) -> None:
+    """The posting guess per pair and AC-19's totals: >= 80 % correct, 0 invented. Reported, not
+    part of the exit code: a miss is recorded, not fixed by a prompt loop (AC-19)."""
+    _emit(out)
+    _emit(out, "POSTING GUESS (AC-19: company correct >= 80 % of pairs, 0 invented)")
+    _emit(out, f"  {'pair':<6}{'company guess':<34}{'verdict':<10}{'job title guess':<40}title")
+    verdicts: list[str] = []
+    for result in results:
+        if result.draft is None:
+            _emit(out, f"  {result.pair.id:<6}{'-':<34}{'no run':<10}{'-':<40}-")
+            continue
+        posting = result.pair.posting
+        company = result.draft.guess.company.value if result.draft.guess.company else None
+        title = result.draft.guess.job_title.value if result.draft.guess.job_title else None
+        verdict = company_guess_verdict(company, posting.raw_text, posting.names)
+        verdicts.append(verdict)
+        matches = title_guess_matches(title, posting.title)
+        title_mark = "-" if matches is None else ("match" if matches else "differs")
+        _emit(
+            out,
+            f"  {result.pair.id:<6}{(company or '-')[:32]:<34}{verdict:<10}"
+            f"{(title or '-')[:38]:<40}{title_mark}",
+        )
+    correct = verdicts.count(GUESS_CORRECT)
+    invented = verdicts.count(GUESS_INVENTED)
+    percent = f"{100 * correct / len(verdicts):.0f} %" if verdicts else "-"
+    met = bool(verdicts) and correct * 100 >= 80 * len(verdicts) and invented == 0
+    _emit(
+        out,
+        f"  company correct: {correct}/{len(verdicts)} ({percent})   invented: {invented}   "
+        f"AC-19: {'met' if met else 'NOT met'}",
     )
 
 

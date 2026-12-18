@@ -26,8 +26,8 @@ export type PostingSource = 'pasted' | 'fetched';
  * cheaper place to find out.
  */
 export type NewJobPosting =
-  | { readonly source: 'pasted'; readonly text: string }
-  | { readonly source: 'fetched'; readonly url: string };
+  | { readonly source: 'pasted'; readonly text: string; readonly company?: string | null }
+  | { readonly source: 'fetched'; readonly url: string; readonly company?: string | null };
 
 /**
  * One job posting in full, as `GET /api/job-postings/{id}` returns it.
@@ -45,6 +45,8 @@ export interface JobPosting {
   readonly source: PostingSource;
   readonly source_url: string | null;
   readonly title: string | null;
+  /** The company the user typed, or `null`. Never the model's guess: that reaches only board and history postings (ADR-0045). */
+  readonly company: string | null;
   readonly character_count: number;
   readonly text: string;
   readonly created_at: string;
@@ -68,6 +70,8 @@ export interface JobPostingSummary {
   readonly source: PostingSource;
   readonly source_url: string | null;
   readonly title: string | null;
+  /** The company the user typed, or `null`. Never the model's guess: that reaches only board and history postings (ADR-0045). */
+  readonly company: string | null;
   readonly character_count: number;
   readonly preview: string;
   readonly created_at: string;

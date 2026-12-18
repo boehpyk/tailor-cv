@@ -112,6 +112,30 @@ describe('AC-40 — every control is labelled, and says which card it belongs to
     );
   });
 
+  it('an untitled card is named by its company, and its controls are described by it (posting-company-name T22)', async () => {
+    const posting = {
+      job_posting_id: 'posting-1',
+      source: 'pasted',
+      title: null,
+      company: 'Acme Corp',
+      job_title: 'Data Engineer',
+      source_url: null,
+      preview: 'We are looking for a platform engineer…',
+    } as const;
+    serve([makeCard({ title: null, posting })]);
+    renderBoard();
+    await screen.findByText('Acme Corp');
+    const element = cardWithText('Acme Corp');
+
+    expect(descriptionOf(moveControlOf(element))).toBe('Acme Corp');
+    expect(descriptionOf(within(element).getByRole('button', { name: 'Edit title' }))).toBe(
+      'Acme Corp',
+    );
+    expect(descriptionOf(within(element).getByRole('button', { name: 'Remove from board' }))).toBe(
+      'Acme Corp',
+    );
+  });
+
   it('the title input is labelled, and its counter is linked by aria-describedby', async () => {
     serve([makeCard()]);
     const user = userEvent.setup();

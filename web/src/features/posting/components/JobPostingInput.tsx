@@ -21,12 +21,17 @@ export interface JobPostingInputProps {
   readonly mode: PostingSource;
   readonly text: string;
   readonly url: string;
+  /** The optional company name, sent on either source; blank means none (ADR-0045). */
+  readonly company: string;
   readonly disabled: boolean;
   readonly maxCharacters: number;
   readonly textareaRef: React.RefObject<HTMLTextAreaElement | null>;
   readonly onModeChange: (mode: PostingSource) => void;
   readonly onTextChange: (text: string) => void;
   readonly onUrlChange: (url: string) => void;
+  readonly onCompanyChange: (company: string) => void;
+  /** The server's `invalid_company_name` sentence, shown at the field; else `null`. */
+  readonly companyError?: string | null;
 }
 
 /** One segment of the toggle: the label is the visible control, the radio inside it the real one. */
@@ -46,6 +51,9 @@ export function JobPostingInput({
   onModeChange,
   onTextChange,
   onUrlChange,
+  company,
+  onCompanyChange,
+  companyError = null,
 }: JobPostingInputProps): React.JSX.Element {
   // The counter measures what the user can see, which is the same number the API's
   // `character_count` reports and the same one its 30,000 ceiling is measured in. That agreement is
@@ -127,6 +135,33 @@ export function JobPostingInput({
           />
         </div>
       )}
+
+      {/* Outside the mode switch on purpose: one input for both sources, so a typed company
+          survives switching between paste and link. Rendered as a value, never as markup. */}
+      <div className="space-y-1">
+        <label htmlFor="posting-company" className="block text-sm font-medium text-slate-900">
+          Company (optional)
+        </label>
+        <input
+          id="posting-company"
+          type="text"
+          autoComplete="organization"
+          maxLength={120}
+          value={company}
+          onChange={(event) => {
+            onCompanyChange(event.target.value);
+          }}
+          aria-describedby={companyError !== null ? 'posting-company-error' : undefined}
+          aria-invalid={companyError !== null ? true : undefined}
+          className={FIELD_CLASS}
+          placeholder="Leave blank and we'll read it from the posting"
+        />
+        {companyError !== null && (
+          <p id="posting-company-error" className="text-xs font-medium text-danger-600">
+            {companyError}
+          </p>
+        )}
+      </div>
     </fieldset>
   );
 }

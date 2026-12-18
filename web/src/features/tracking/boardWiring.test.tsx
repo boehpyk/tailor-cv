@@ -45,7 +45,15 @@ const HISTORY = '/api/me/tailoring-runs';
 function entry(id: string, title: string, overrides: Parameters<typeof makeHistoryEntry>[0] = {}) {
   return makeHistoryEntry({
     id,
-    posting: { id: `p-${id}`, source: 'pasted', title, source_url: null, preview: 'x' },
+    posting: {
+      id: `p-${id}`,
+      source: 'pasted',
+      title,
+      company: null,
+      job_title: null,
+      source_url: null,
+      preview: 'x',
+    },
     ...overrides,
   });
 }

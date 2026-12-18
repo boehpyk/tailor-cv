@@ -116,6 +116,14 @@ class SqlAlchemyApplicationBoardQuery:
                 type_coerce(_p.c.source, String).label("posting_source"),
                 type_coerce(_p.c.title, String).label("posting_title"),
                 type_coerce(_p.c.source_url, String).label("posting_source_url"),
+                # ADR-0045 (AC-11): the typed company over the run's guess; the run's guessed
+                # title over the fetched one. Both tables are already joined per run.
+                func.coalesce(
+                    type_coerce(_p.c.company, String), type_coerce(_r.c.guessed_company, String)
+                ).label("posting_company"),
+                func.coalesce(
+                    type_coerce(_r.c.guessed_job_title, String), type_coerce(_p.c.title, String)
+                ).label("posting_job_title"),
                 func.left(type_coerce(_p.c.text, String), _PREVIEW_CHARACTERS).label(
                     "posting_preview"
                 ),
@@ -159,6 +167,8 @@ def _card(row: Row[tuple[object, ...]]) -> BoardCard:
             title=row.posting_title,
             source_url=row.posting_source_url,
             preview=row.posting_preview,
+            company=row.posting_company,
+            job_title=row.posting_job_title,
         )
         if row.posting_id is not None
         else None

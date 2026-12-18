@@ -23,6 +23,7 @@ from tailorcraft.domain.identity.ownership import GuestOwner, Owner, UserOwner
 from tailorcraft.domain.identity.value_objects import GuestSessionId, UserId
 from tailorcraft.domain.posting.events import JobPostingCaptured
 from tailorcraft.domain.posting.value_objects import (
+    CompanyName,
     FetchedPosting,
     JobPostingId,
     JobPostingText,
@@ -79,6 +80,13 @@ class JobPosting(RecordsEvents):
       untrustworthy way of saying the same thing. Letting a user *name* a posting is a plausible
       1.4 feature and will arrive as an explicit method, not by relaxing this.
 
+      **ADR-0045 keeps the rule and relaxes its rationale.** A *guessed* job title is now shown,
+      but it is read by the model in the tailoring call and lives on the run that produced it
+      (`TailoringRun.guess`), never here: this aggregate still holds only what the user gave or
+      the page said.
+    - **J-5** — `company` is `None` or a valid `CompanyName`: the name the user typed, never a
+      guess (ADR-0045). The type keeps it, so no guard is needed; J-3 means it is never changed.
+
     **Deliberately not invariants of `JobPosting`:**
 
     - The "at most 10 postings per session" cap. It spans every `JobPosting` a session owns, which
@@ -115,6 +123,9 @@ class JobPosting(RecordsEvents):
     _source: PostingSource
     _source_url: SourceUrl | None
     _title: PostingTitle | None
+    # J-5 (ADR-0045): the company the user typed, or `None`. Never a guess: a guess belongs to the
+    # run that produced it (`TailoringRun.guess`), not to the posting.
+    _company: CompanyName | None
     _text: JobPostingText
     _created_at: datetime
 
@@ -175,6 +186,7 @@ class JobPosting(RecordsEvents):
         owner: Owner,
         text: JobPostingText,
         created_at: datetime,
+        company: CompanyName | None = None,
     ) -> JobPosting:
         """Build a posting from text the visitor pasted in. Sets `source = PASTED`,
         `source_url = None`, `title = None`, and records exactly one `JobPostingCaptured` (with
@@ -212,6 +224,7 @@ class JobPosting(RecordsEvents):
         posting._source = PostingSource.PASTED
         posting._source_url = None
         posting._title = None
+        posting._company = company
         posting._text = text
         posting._created_at = created_at
 
@@ -238,6 +251,7 @@ class JobPosting(RecordsEvents):
         url: SourceUrl,
         fetched: FetchedPosting,
         created_at: datetime,
+        company: CompanyName | None = None,
     ) -> JobPosting:
         """Build a posting from a page `JobPostingFetcherPort` retrieved. Sets `source = FETCHED`,
         `source_url = url`, `text` and `title` from `fetched`, and records exactly one
@@ -260,6 +274,7 @@ class JobPosting(RecordsEvents):
         posting._source = PostingSource.FETCHED
         posting._source_url = url
         posting._title = fetched.title
+        posting._company = company
         posting._text = fetched.text
         posting._created_at = created_at
 
@@ -321,6 +336,10 @@ class JobPosting(RecordsEvents):
     @property
     def title(self) -> PostingTitle | None:
         return self._title
+
+    @property
+    def company(self) -> CompanyName | None:
+        return self._company
 
     @property
     def text(self) -> JobPostingText:

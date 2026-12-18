@@ -232,7 +232,7 @@ def test_json_wrapped_in_surrounding_prose_still_parses() -> None:
 
     result = parse_tailoring_response(raw)
 
-    assert result == TailoredDocuments(
+    assert result.documents == TailoredDocuments(
         cv=TailoredCv(cv_text), cover_letter=CoverLetter(letter_text)
     )
 
@@ -244,7 +244,7 @@ def test_json_inside_a_fenced_code_block_still_parses() -> None:
 
     result = parse_tailoring_response(raw)
 
-    assert result == TailoredDocuments(
+    assert result.documents == TailoredDocuments(
         cv=TailoredCv(cv_text), cover_letter=CoverLetter(letter_text)
     )
 
@@ -262,11 +262,11 @@ def test_valid_response_returns_both_documents_intact() -> None:
 
     result = parse_tailoring_response(raw)
 
-    assert result == TailoredDocuments(
+    assert result.documents == TailoredDocuments(
         cv=TailoredCv(cv_text), cover_letter=CoverLetter(letter_text)
     )
-    assert result.cv.value == TailoredCv(cv_text).value
-    assert result.cover_letter.value == CoverLetter(letter_text).value
+    assert result.documents.cv.value == TailoredCv(cv_text).value
+    assert result.documents.cover_letter.value == CoverLetter(letter_text).value
 
 
 # --- AC-26 / F-8b: a flat tailored CV (no newline at all) is refused on receipt ----------------------
@@ -300,7 +300,7 @@ def test_the_same_tailored_cv_with_one_newline_parses() -> None:
 
     result = parse_tailoring_response(raw)
 
-    assert result == TailoredDocuments(
+    assert result.documents == TailoredDocuments(
         cv=TailoredCv(cv_text), cover_letter=CoverLetter(letter_text)
     )
 
@@ -324,6 +324,6 @@ def test_a_flat_cover_letter_with_a_lined_tailored_cv_parses() -> None:
 
     result = parse_tailoring_response(raw)
 
-    assert result == TailoredDocuments(
+    assert result.documents == TailoredDocuments(
         cv=TailoredCv(cv_text), cover_letter=CoverLetter(letter_text)
     )

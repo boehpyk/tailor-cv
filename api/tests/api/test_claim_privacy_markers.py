@@ -216,9 +216,11 @@ def test_ac47_the_llm_port_signature_is_pinned() -> None:
     """Green on arrival — `LlmPort` is untouched by 2.4, and this pins that it stays so."""
     signature = inspect.signature(LlmPort.tailor)
 
-    assert list(signature.parameters) == ["self", "cv", "posting"]
+    # posting-company-name (ADR-0045) added the company the user typed, and nothing else.
+    assert list(signature.parameters) == ["self", "cv", "posting", "company"]
     assert signature.parameters["cv"].annotation in ("ExtractedText", ExtractedText)
     assert signature.parameters["posting"].annotation in ("JobPostingText", JobPostingText)
+    assert signature.parameters["company"].annotation == "CompanyName | None"
 
 
 # --- AC-46 + AC-47: guest -> register -> claim -> history -> ... -> erase -----------------------

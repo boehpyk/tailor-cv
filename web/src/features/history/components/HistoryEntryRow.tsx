@@ -2,6 +2,7 @@ import { useId } from 'react';
 import { Link } from 'react-router';
 
 import { formatStoredUntil } from '@/features/intake/format';
+import { postingDisplayName } from '@/features/posting/postingCopy';
 import { runLink } from '@/features/scope/scopeMap';
 import { useScopeMap, useWorkspaceScope } from '@/features/scope/useWorkspaceScope';
 import { isActiveTailoringRunStatus } from '@/features/tailoring/types';
@@ -79,8 +80,7 @@ export function HistoryEntryRow({
       : deletion.kind === 'failed'
         ? DELETE_ENTRY_FAILED_NOTE
         : null;
-  const posting =
-    entry.posting === null ? POSTING_MISSING_NOTE : (entry.posting.title ?? entry.posting.preview);
+  const posting = entry.posting === null ? POSTING_MISSING_NOTE : postingDisplayName(entry.posting);
   const cv =
     entry.base_cv === null
       ? CV_DELETED_NOTE

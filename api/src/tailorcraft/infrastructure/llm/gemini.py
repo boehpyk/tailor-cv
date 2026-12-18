@@ -42,7 +42,7 @@ from google.genai import errors as genai_errors
 from google.genai import types as genai_types
 
 from tailorcraft.domain.intake.value_objects import ExtractedText
-from tailorcraft.domain.posting.value_objects import JobPostingText
+from tailorcraft.domain.posting.value_objects import CompanyName, JobPostingText
 from tailorcraft.domain.tailoring.errors import (
     LlmError,
     LlmInputsTooLarge,
@@ -60,7 +60,9 @@ from tailorcraft.domain.tailoring.value_objects import (
     TailoredDraft,
 )
 from tailorcraft.infrastructure.llm.parsing import (
+    KEY_COMPANY,
     KEY_COVER_LETTER,
+    KEY_JOB_TITLE,
     KEY_TAILORED_CV,
     PROBLEM_DOCUMENT_TOO_LONG,
     parse_tailoring_response,
@@ -102,6 +104,10 @@ _RESPONSE_SCHEMA: Final = genai_types.Schema(
     properties={
         KEY_TAILORED_CV: genai_types.Schema(type=genai_types.Type.STRING),
         KEY_COVER_LETTER: genai_types.Schema(type=genai_types.Type.STRING),
+        # The posting guess (ADR-0045, ADR-0004 as amended): optional and nullable, never in
+        # `required`, because a posting that names no employer is not a failed run.
+        KEY_COMPANY: genai_types.Schema(type=genai_types.Type.STRING, nullable=True),
+        KEY_JOB_TITLE: genai_types.Schema(type=genai_types.Type.STRING, nullable=True),
     },
     required=[KEY_TAILORED_CV, KEY_COVER_LETTER],
 )
@@ -298,7 +304,9 @@ class GeminiLlm:
         """
         return self._generate
 
-    async def tailor(self, cv: ExtractedText, posting: JobPostingText) -> TailoredDraft:
+    async def tailor(
+        self, cv: ExtractedText, posting: JobPostingText, company: CompanyName | None
+    ) -> TailoredDraft:
         """One tailoring call: refuse early, assemble, attempt, parse, measure.
 
         Raises:
@@ -321,8 +329,11 @@ class GeminiLlm:
         )
 
         # Step 3. The prompt is built here and never leaves this frame except as an argument to the
-        # generate function. It carries the CV text and the posting text and nothing else (AC-24).
-        prompt = build_tailoring_prompt(cv.value, posting.value)
+        # generate function. It carries the CV text, the posting text and the company the candidate
+        # typed (ADR-0045), and nothing else (AC-24). The company is never logged.
+        prompt = build_tailoring_prompt(
+            cv.value, posting.value, company.value if company is not None else None
+        )
 
         # The attempt in flight when the outer deadline fires. A counter rather than "assume it was
         # the last one": a deadline of 25 s with a 12 s per-attempt bound normally fires during the
@@ -515,7 +526,7 @@ class GeminiLlm:
 
         # Step 7 — parse AND re-validate. A schema in the request is a request, not a guarantee.
         try:
-            documents = parse_tailoring_response(completion.text)
+            parsed = parse_tailoring_response(completion.text)
         except LlmOutputInvalid as invalid:
             self._log_invalid_output(invalid, attempt, duration_ms, completion)
             raise
@@ -539,7 +550,7 @@ class GeminiLlm:
             duration_ms=metrics.duration_ms,
             attempt=attempt,
         )
-        return TailoredDraft(documents=documents, metrics=metrics)
+        return TailoredDraft(documents=parsed.documents, metrics=metrics, guess=parsed.guess)
 
     # -- the real client -------------------------------------------------------------------------
 

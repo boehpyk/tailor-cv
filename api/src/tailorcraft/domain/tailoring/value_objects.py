@@ -30,6 +30,8 @@ from dataclasses import dataclass
 from enum import StrEnum
 from uuid import UUID
 
+from tailorcraft.domain.posting.value_objects import CompanyName, PostingTitle
+
 # `TailoredCv`'s two bounds. They count two different things, and that asymmetry is inherited from
 # `JobPostingText` on purpose: the *floor* asks "is there real content here?" and whitespace is not
 # content, so it counts non-whitespace characters and a document padded with blank lines cannot sneak
@@ -583,6 +585,19 @@ class LlmCallMetrics:
 
 
 @dataclass(frozen=True, slots=True)
+class PostingGuess:
+    """What the model read off the posting while tailoring: the hiring company and the job title,
+    each `None` when the posting did not say or the model's answer failed its value object
+    (ADR-0045, ADR-0004 as amended). An empty guess is not a failure.
+
+    No `__post_init__`: both halves are already validated value objects. A record, not a rule.
+    """
+
+    company: CompanyName | None = None
+    job_title: PostingTitle | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class TailoredDraft:
     """What `LlmPort.tailor` promises to return: the two documents, and the metrics of the call that
     produced them.
@@ -601,3 +616,6 @@ class TailoredDraft:
 
     documents: TailoredDocuments
     metrics: LlmCallMetrics
+    # A frozen instance is a legal dataclass default (hashable, never shared mutably), so every
+    # existing `TailoredDraft(documents=, metrics=)` keeps meaning "the model guessed nothing".
+    guess: PostingGuess = PostingGuess()

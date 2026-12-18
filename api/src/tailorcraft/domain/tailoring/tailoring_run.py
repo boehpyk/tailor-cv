@@ -29,7 +29,7 @@ from typing import assert_never
 from tailorcraft.domain.identity.ownership import GuestOwner, Owner, UserOwner
 from tailorcraft.domain.identity.value_objects import GuestSessionId, UserId
 from tailorcraft.domain.intake.value_objects import BaseCvId
-from tailorcraft.domain.posting.value_objects import JobPostingId
+from tailorcraft.domain.posting.value_objects import CompanyName, JobPostingId, PostingTitle
 from tailorcraft.domain.shared.errors import InvariantViolated
 from tailorcraft.domain.shared.events import RecordsEvents
 from tailorcraft.domain.tailoring.errors import (
@@ -50,6 +50,7 @@ from tailorcraft.domain.tailoring.value_objects import (
     CoverLetter,
     LlmCallMetrics,
     ModelName,
+    PostingGuess,
     PromptVersion,
     TailoredCv,
     TailoredDocumentKind,
@@ -161,6 +162,9 @@ class TailoringRun(RecordsEvents):
     - **TR-11** — The draft is never overwritten by a revision. `_tailored_cv` / `_cover_letter` are
       written by `mark_succeeded` only; the revision has its own attributes (`_edited_cv`,
       `_edited_cover_letter`). A test asserts `documents` is unchanged after a `revise_*`.
+    - **TR-12** — A guess (`guessed_company` / `guessed_job_title`) is non-null only on a
+      `SUCCEEDED` run (ADR-0045). `mark_succeeded` is its only writer, `revise_*` never touches it
+      (TR-11's rule extends to it), and the CHECK `guesses_only_when_succeeded` mirrors it.
 
     **Deliberately not invariants of `TailoringRun`:**
 
@@ -225,6 +229,10 @@ class TailoringRun(RecordsEvents):
     _prompt_tokens: int | None
     _completion_tokens: int | None
     _llm_duration_ms: int | None
+    # TR-12 (ADR-0045): what the model read off the posting, written only by `mark_succeeded` and
+    # read back through `guess`, assembled on read like `metrics`.
+    _guessed_company: CompanyName | None
+    _guessed_job_title: PostingTitle | None
     _requested_at: datetime
     _started_at: datetime | None
     _completed_at: datetime | None
@@ -332,6 +340,8 @@ class TailoringRun(RecordsEvents):
         run._prompt_tokens = None
         run._completion_tokens = None
         run._llm_duration_ms = None
+        run._guessed_company = None
+        run._guessed_job_title = None
         run._requested_at = requested_at
         run._started_at = None
         run._completed_at = None
@@ -417,7 +427,12 @@ class TailoringRun(RecordsEvents):
         self.record(TailoringRunStarted(tailoring_run_id=self._id, occurred_at=at))
 
     def mark_succeeded(
-        self, documents: TailoredDocuments, metrics: LlmCallMetrics, at: datetime
+        self,
+        documents: TailoredDocuments,
+        metrics: LlmCallMetrics,
+        at: datetime,
+        *,
+        guess: PostingGuess = PostingGuess(),  # noqa: B008 - frozen, hashable: never shared mutably
     ) -> None:
         """Record that the call returned two usable documents: sets `status = SUCCEEDED`, writes the
         two documents and the five metric values through to their private scalars, sets
@@ -451,6 +466,9 @@ class TailoringRun(RecordsEvents):
         self._prompt_tokens = metrics.prompt_tokens
         self._completion_tokens = metrics.completion_tokens
         self._llm_duration_ms = metrics.duration_ms
+        # TR-12: the only writer of the guess, so a guess exists only on a succeeded run.
+        self._guessed_company = guess.company
+        self._guessed_job_title = guess.job_title
         self._status = TailoringRunStatus.SUCCEEDED
         self._completed_at = at
         # TR-8: with the generator off, the row's version check only detects a race this bump moved
@@ -795,6 +813,12 @@ class TailoringRun(RecordsEvents):
                 else self._edited_cover_letter
             ),
         )
+
+    @property
+    def guess(self) -> PostingGuess:
+        """What the model read off the posting, assembled from the two private attributes. Empty
+        unless the run succeeded and the model guessed (TR-12, ADR-0045)."""
+        return PostingGuess(company=self._guessed_company, job_title=self._guessed_job_title)
 
     @property
     def metrics(self) -> LlmCallMetrics | None:

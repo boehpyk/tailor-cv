@@ -21,6 +21,7 @@ from tailorcraft.domain.posting.errors import TooManyJobPostings
 from tailorcraft.domain.posting.job_posting import JobPosting
 from tailorcraft.domain.posting.ports import JobPostingFetcherPort, JobPostingRepository
 from tailorcraft.domain.posting.value_objects import (
+    CompanyName,
     JobPostingId,
     JobPostingText,
     PostingSource,
@@ -44,6 +45,8 @@ class PasteJobPostingCommand:
     # `UploadBaseCvCommand` precedent); resolved by the use case before anything is written.
     owner: Owner
     text: JobPostingText
+    # The company the user typed (ADR-0045), already a `CompanyName`, or `None` for "guess it".
+    company: CompanyName | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,6 +61,8 @@ class FetchJobPostingCommand:
     # See `PasteJobPostingCommand.owner`.
     owner: Owner
     url: SourceUrl
+    # See `PasteJobPostingCommand.company`. Applied only after a successful fetch.
+    company: CompanyName | None = None
 
 
 CaptureJobPostingCommand = PasteJobPostingCommand | FetchJobPostingCommand
@@ -160,6 +165,7 @@ class CaptureJobPosting:
                     owner=owner,
                     text=cmd.text,
                     created_at=created_at,
+                    company=cmd.company,
                 )
             case FetchJobPostingCommand():
                 # `JobPostingFetchFailed` is deliberately NOT caught here, and this is the one line
@@ -184,6 +190,7 @@ class CaptureJobPosting:
                     url=cmd.url,
                     fetched=fetched,
                     created_at=created_at,
+                    company=cmd.company,
                 )
             case _:  # pragma: no cover — unreachable while the union has exactly two members
                 # `assert_never` is what turns "I handled every case" from a claim into a check.

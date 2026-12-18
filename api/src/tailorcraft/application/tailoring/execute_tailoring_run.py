@@ -23,6 +23,7 @@ from tailorcraft.domain.shared.events import EventPublisherPort
 from tailorcraft.domain.tailoring.errors import TailoringFailed, TailoringRunConcurrentlyModified
 from tailorcraft.domain.tailoring.ports import LlmPort, TailoringRunRepository
 from tailorcraft.domain.tailoring.value_objects import (
+    PostingGuess,
     TailoringFailureReason,
     TailoringRunId,
     TailoringRunStatus,
@@ -137,9 +138,10 @@ class ExecuteTailoringRun:
        (AC-8). Nothing is published on that path: the start did not happen.
     5. ``cv = await base_cvs.get(run.base_cv_id)`` — `BaseCvNotFound` → record `BASE_CV_DELETED`,
        return `FAILED` (AC-12); ``posting = await job_postings.get(...)`` — missing → `MISSING`.
-    6. ``draft = await llm.tailor(cv.extracted_text, posting.text)``, with `TailoringFailed`
+    6. ``draft = await llm.tailor(cv.extracted_text, posting.text, posting.company)``, with `TailoringFailed`
        **caught**.
-    7. ``run.mark_succeeded(draft.documents, draft.metrics, clock.now())``; save; publish; return
+    7. ``run.mark_succeeded(draft.documents, draft.metrics, clock.now(), guess=…)`` (the model's
+       guess only when the user typed no company, OQ-2); save; publish; return
        `SUCCEEDED`.
 
     Three of those steps carry a decision that is invisible from the code alone, so each is written
@@ -351,7 +353,7 @@ class ExecuteTailoringRun:
         # assert the **recording** — the outcome, the run's status, its `failure_reason` — not the
         # propagation, so that change turns them red rather than passing quietly.
         try:
-            draft = await self._llm.tailor(cv_text, posting.text)
+            draft = await self._llm.tailor(cv_text, posting.text, posting.company)
         except TailoringFailed as exc:
             await self._record_failure(run, exc.reason, self._clock.now())
             return ExecuteTailoringRunOutcome.FAILED
@@ -359,7 +361,10 @@ class ExecuteTailoringRun:
         # Step 7. The second transaction. `clock.now()` is read again rather than reused from step 4
         # — the whole point of two timestamps is that the gap between them is the call.
         completed_at = self._clock.now()
-        run.mark_succeeded(draft.documents, draft.metrics, completed_at)
+        # OQ-2 (ADR-0045): a company the user typed wins, so nothing the model read is kept beside
+        # it — a stored guess would be a second answer to a question the user already settled.
+        guess = draft.guess if posting.company is None else PostingGuess()
+        run.mark_succeeded(draft.documents, draft.metrics, completed_at, guess=guess)
         # Counted before the save so the worker's one commit carries it (ADR-0043): a rolled-back
         # success counts nothing. The charge stands; a success refunds nothing.
         await self._counters.increment(DemandCounter.RUNS_SUCCEEDED, completed_at.date())

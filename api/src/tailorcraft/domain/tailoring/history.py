@@ -94,6 +94,10 @@ class HistoryPosting:
     source_url: str | None
     # At most 140 characters of the posting's text, cut in SQL so the whole text is never selected.
     preview: str
+    # ADR-0045: the typed company, else the run's guess; the run's guessed title, else the fetched
+    # title. `None` when neither is known.
+    company: str | None
+    job_title: str | None
 
 
 @dataclass(frozen=True, slots=True)

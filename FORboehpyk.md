@@ -7723,3 +7723,75 @@ often the model still writes one block. The fit-score measurement grew with the 
 most 128 calls). Carried, not fixed: pair 09's latency, the admin CV page not checked by hand, five
 over-long comment lines, and the export screen saying "Waiting for a worker…" for about 15 seconds on
 a PDF that rendered in 182 ms, because of how often it polls.
+
+# posting-company-name: whose name is on the folder?
+
+Open your board and read the cards: *"About us: We are a fast-growing…"*, *"About us: Join a team
+that…"*. Every company writes the same first sentence, so the first sentence is what every card
+showed. You asked for the obvious thing: a **Company** field next to the posting. It is optional, and
+when it's empty, FixCV should work the company out. If that fails, it falls back to the job title.
+
+## A guess lives where it was made
+
+The tempting design is to write the guessed company onto the job posting. The posting is where the
+company "belongs", right? Three facts in the code said no:
+
+1. **The posting already exists when the guess arrives.** You capture the posting first, and only
+   then does a run read it and produce the guess. The posting is immutable by design (J-3), so writing
+   to it later means building a mutator for a thing promised never to change.
+2. **One posting can have several runs.** "Try again" reuses it. If run one says "Spotify" and run
+   two says "Spotify AB", whose guess goes on the posting? Somebody's answer gets thrown away.
+3. **The board and history already show runs, not postings.** One card is one run, and so is one
+   history row.
+
+So the guess lives **on the run that made it** (ADR-0045), right next to the token counts and the
+model name. Think of a filing clerk who writes the company on the folder's sticky note. The note
+belongs to the clerk's attempt, not to the original letter in the folder. A second clerk gets a second
+sticky note, and nobody has to rub out the first. The SQL query then picks the label: your typed
+company always wins, then this run's guess, then the job title.
+
+It also costs nothing extra. There's no second AI call: the tailoring call already reads the whole
+posting, so it now also returns two small optional fields. If either one comes back missing,
+blank, too long or full of junk, it quietly becomes "no guess". **A guess can never fail a run.** You
+would not want to lose a good tailored CV, and the credit you paid for it, because the model was
+unsure of a company name.
+
+## The TAB in the title
+
+The tests for "the model returned junk" (T11) included one where the job title contained a TAB
+character, and they expected it to be refused. It wasn't. `PostingTitle`, written back in slice 1.2,
+**collapses all whitespace into single spaces before it checks anything**. That is sensible for a page
+`<title>` spread over two indented lines. A TAB is whitespace, so `"Senior\tEngineer"` simply becomes
+`"Senior Engineer"`, a perfectly good title. The test was wrong, not the code, and it was corrected in
+its own commit (`1dc2fbc`) using NUL and DEL instead, which really are refused.
+
+The new `CompanyName` deliberately does the opposite: it checks for control characters **before**
+collapsing whitespace. So a TAB in something you type is refused rather than silently turned into a
+space. Two value objects, two orders, both on purpose. The lesson: **the order of "clean, then check"
+is itself a rule.** Read it before you write a test about it.
+
+## The fallback that almost went missing
+
+The plan said the server would hand the page title over inside `job_title` (guessed title, else the
+fetched page title), so the browser could drop the old `title` from its chain. During the frontend
+RED tests (T20) the coordinator caught the gap. For a few minutes during every deploy, the new website
+can talk to the **old** API, which sends no `job_title` at all. Old rows also have no guesses, because
+nothing was backfilled. Without `title` in the chain, a card that said "Senior Backend Engineer"
+yesterday would suddenly show *"About us: We are…"*. So the chain kept it: company → job title →
+page title → preview (`a8ca932`, ADR-0045 amended). Keeping an extra fallback cost one `??`, and
+dropping it would have changed every old card.
+
+## The numbers
+
+The eval (11 real calls, which you approved) got the company right on **11 of 11** pairs and made none
+up. The job title matched on 10 of 11; the odd one was a long nursing title with an em dash. Every run
+succeeded, including pair 09, which timed out under v5. Speed: p95 **6.6 s** against the 15 s budget.
+The two extra output fields barely register.
+
+## What to take from it
+
+- **Put a fact where it is produced**, not where it is displayed. Display is a query's job.
+- **An optional answer from an AI must degrade, never fail.** Required fields refuse, and optional
+  fields shrug.
+- **Every deploy has a moment when old and new code talk to each other.** Your fallbacks are for
+  that moment.

@@ -200,9 +200,11 @@ def test_ac55_the_llm_port_signature_is_pinned_and_no_mail_builder_takes_one() -
     """Green on arrival — `LlmPort` is untouched by 2.5, and this pins that it stays so."""
     signature = inspect.signature(LlmPort.tailor)
 
-    assert list(signature.parameters) == ["self", "cv", "posting"]
+    # posting-company-name (ADR-0045) added the company the user typed, and nothing else.
+    assert list(signature.parameters) == ["self", "cv", "posting", "company"]
     assert signature.parameters["cv"].annotation in ("ExtractedText", ExtractedText)
     assert signature.parameters["posting"].annotation in ("JobPostingText", JobPostingText)
+    assert signature.parameters["company"].annotation == "CompanyName | None"
     for builder in (
         container._build_registration_delivery,
         container._build_password_reset_delivery,

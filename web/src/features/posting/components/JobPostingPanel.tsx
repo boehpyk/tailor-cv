@@ -52,6 +52,7 @@ export function JobPostingPanel(): React.JSX.Element {
   const [mode, setMode] = useState<PostingSource>('pasted');
   const [text, setText] = useState('');
   const [url, setUrl] = useState('');
+  const [company, setCompany] = useState('');
   const [preCheckError, setPreCheckError] = useState<string | null>(null);
   const [isReplacing, setIsReplacing] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -92,13 +93,18 @@ export function JobPostingPanel(): React.JSX.Element {
       return;
     }
     setPreCheckError(null);
+    // Blank means none: the API would read it so too, and `null` says it without a round trip.
+    const companyValue = company.trim() === '' ? null : company.trim();
     create.mutate(
-      mode === 'pasted' ? { source: 'pasted', text } : { source: 'fetched', url: url.trim() },
+      mode === 'pasted'
+        ? { source: 'pasted', text, company: companyValue }
+        : { source: 'fetched', url: url.trim(), company: companyValue },
       {
         onSuccess: () => {
           setIsReplacing(false);
           setText('');
           setUrl('');
+          setCompany('');
         },
       },
     );
@@ -158,6 +164,8 @@ export function JobPostingPanel(): React.JSX.Element {
   // fixed by changing the input, which is why they are told apart here rather than rendered alike.
   const apiError = create.error instanceof ApiError ? create.error : null;
   const isFetchFailure = apiError !== null && isFetchFailureCode(apiError.code);
+  // A refused company is the field's own problem, so it is told at the field, not as error B.
+  const companyError = apiError?.code === 'invalid_company_name' ? apiError.message : null;
 
   return (
     <div className="space-y-4">
@@ -183,6 +191,9 @@ export function JobPostingPanel(): React.JSX.Element {
             }}
             onTextChange={setText}
             onUrlChange={setUrl}
+            company={company}
+            onCompanyChange={setCompany}
+            companyError={companyError}
           />
 
           <button
@@ -229,7 +240,7 @@ export function JobPostingPanel(): React.JSX.Element {
         />
       )}
 
-      {create.isError && !isFetchFailure && (
+      {create.isError && !isFetchFailure && companyError === null && (
         // Error B — the API refused the request itself. Worded by `code` (AC-13), never the
         // server's `message`. A fetch held by a 429 still offers FR-2's paste fallback (F-5b).
         <div

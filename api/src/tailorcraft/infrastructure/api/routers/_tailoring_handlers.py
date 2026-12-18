@@ -738,6 +738,8 @@ def to_history_entry(entry: TailoringHistoryEntry) -> HistoryEntryResponse:
                 title=posting.title,
                 source_url=posting.source_url,
                 preview=posting.preview,
+                company=posting.company,
+                job_title=posting.job_title,
             )
             if posting is not None
             else None

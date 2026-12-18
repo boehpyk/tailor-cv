@@ -1163,6 +1163,59 @@ in [FORboehpyk.md](./FORboehpyk.md).
 >   five comment lines over 100 columns (`checks.py:202`, `parsing.py:212`, `extraction.py:84`,
 >   `value_objects.py:149`, `corpus.py:76`).
 >
+> - **`posting-company-name`** (owner request, outside the phase numbering; grilled, then approved
+>   2026-12-17 as written, all six OQs on recommendation; implemented 2026-12-17 to 2026-12-18, T1–T23
+>   on `feature/posting-company-name` from `main` at `6b22d1b`; **verified 2026-12-18 (`/verify` PASS round 1), not released**;
+>   one additive migration, **`077e6e5d52e8`**) — an optional **company name** typed next to the
+>   posting (paste and link, both workspaces); when empty, the **existing** tailoring call guesses the
+>   company and the job title (two optional, nullable output keys; no second call, no heuristic). The
+>   board and history name each application by card title → company → job title → fetched title →
+>   preview. **ADR-0045** (`df42a25`, accepted `78d6173`): the typed company is the posting's
+>   (`CompanyName`, immutable, 1–120 characters, no `Cc`; blank = none; 422 `invalid_company_name`);
+>   **a guess lives on the run that made it** (`guessed_company`, `guessed_job_title`, written only by
+>   `mark_succeeded`, TR-12, CHECK **`ck_tailoring_run_guesses_only_when_succeeded`**), none stored
+>   when a company was typed (OQ-2); J-4's rule kept (a pasted posting's `title` is still `None`), its
+>   rationale relaxed (a guess is shown, unmarked); coalesced in SQL; no backfill. **ADR-0004
+>   amended** (same commit): optional output fields degrade to `None` and never decide the outcome.
+>   **Prompt v6** (`b6f69ce`): the typed company inside the posting block; the output contract asks
+>   for `company` and `job_title`. `LlmPort.tailor(cv, posting, company)` has no default, so `mypy`
+>   found every stub; `FakeLlm.calls` kept its tuples (`FakeLlm.companies` is new).
+>   **Commits (RED → GREEN):** domain skeleton `64a1451`, RED `b603841` → GREEN `e9ef39a`; mapping and
+>   migration `ce30e47`, tests `3366a77`; application skeleton `77cc46a`, RED `72a755a` → GREEN
+>   `fdc7334`; parser skeleton `e67effd`, RED `7efe473`, correction `1dc2fbc` → GREEN `1739ece`; prompt
+>   `b6f69ce`, tests `a456a07`; API skeleton `2e5971f`, RED `8d49bcf`, correction `75c916a` → GREEN
+>   `68d9a0a`; retention paths and AC-16's Sentry half `fae63ab`; eval report `29f6001`; web types
+>   `19a69a0`, skeleton `057ae5a`, RED `2a7cc82`, correction `a8ca932` → GREEN `cda3c6f`; markup and
+>   a11y `de58f48`.
+>   **Deviations:** (1) `1dc2fbc`: two T11 rows expected a job title with a TAB to be refused, but
+>   `PostingTitle` collapses whitespace first, so a TAB becomes a space and the title is valid; the
+>   rows now use NUL/DEL. (2) `75c916a`: a T15 row read the account summary list at the top level;
+>   it is under `items[]`. (3) `a8ca932`: **the fetched `title` stays in the client chain** before the
+>   preview (company → job_title → title → preview), because an old API sends no `job_title` during
+>   the deploy window and pre-slice rows must read as before (owner decision 8); ADR-0045 §5 amended.
+>   (4) `CompanyName` checks in the order strip → `Cc` → collapse → 120, so a TAB is refused, not
+>   collapsed into a space. (5) The CHECK's name is `ck_tailoring_run_…` (the table is
+>   `tailoring_run`), not the plan's `ck_tailoring_tailoring_run_…`. (6) Admin posting responses carry
+>   `company` (the shared schema); no admin screen shows it. (7) T17's unit test was written by
+>   `api-dev` at the coordinator's request, not `qa`. (8) A flake: `test_fit_score_budgets`'s
+>   concurrent GET failed once under load and passed on re-run.
+>   **T23 (`make eval`, owner-approved, 2026-12-18, prompt v6, `gemini-2.5-flash`, 11 SDK calls):**
+>   **11/11 succeeded**, 0 failed checks, 0 flat, 0 formatting dropped; p50 **3,059 ms**, p95
+>   **6,637 ms**, budget **8,637 ≤ 15,000 ms**; mean tokens prompt 2,736, completion 1,253. **AC-19
+>   met:** company correct **11/11**, invented 0; job title matched 10/11 (pair 05 differs: an em dash
+>   and a long title). Pair 11 kept 7/7 headings and 10/12 bold (v5: 12/12; the check passes). v5
+>   baseline (2026-11-11): 10/11 (pair 09 timed out), p50 5,734, p95 6,719; pair 09 now succeeds in
+>   6,637 ms.
+>   **`/verify` (2026-12-18): reviewer PASS, round 1**, no CRITICAL/MAJOR; every AC and F row matched
+>   to code and a test; every RED carries an assertion failure and no GREEN commit touched a test.
+>   MINORs fixed: AC-8/F-10 spec text amended (a whitespace control in `job_title` is collapsed, not
+>   refused); the web type comment on `JobPosting.company` (typed only, never the guess); F-1's
+>   "invalid company still spends the create budget" pinned (`92e3579`, guest and account). MINORs
+>   left: AC-18's token half is unproven (no v5 median recorded to compare); the T13 prompt test's
+>   signature/version edits sat in the prompt commit, not a skeleton; the field shows the server's
+>   `invalid_company_name` sentence, not client copy keyed by code. Noted, pre-existing: the history
+>   row's Delete has no `aria-describedby` naming the posting.
+>
 > **1.6's `/verify` took three rounds and found four gaps a green suite of 1423 was happy with — and all
 > four were the same *kind* of gap: something the spec promised that no test asserted.**
 > - **The beat entry and its task had no test at all.** AC-25…AC-29 were entirely unasserted,

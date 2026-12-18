@@ -12,6 +12,7 @@ function makeSummary(overrides: Partial<JobPostingSummary> = {}): JobPostingSumm
     source: 'fetched',
     source_url: 'https://jobs.example.com/postings/1234',
     title: 'Senior Python Engineer',
+    company: null,
     character_count: 4321,
     preview: 'We are looking for a senior Python engineer…',
     created_at: '2026-09-09T10:00:00Z',

@@ -77,8 +77,11 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator
+from contextlib import suppress
+from dataclasses import dataclass
 from typing import Final
 
+from tailorcraft.domain.posting.value_objects import CompanyName, PostingTitle
 from tailorcraft.domain.shared.errors import DomainError
 from tailorcraft.domain.tailoring.errors import (
     EmptyTailoredDocument,
@@ -87,7 +90,12 @@ from tailorcraft.domain.tailoring.errors import (
     TailoredDocumentTooLong,
     TailoredDocumentTooShort,
 )
-from tailorcraft.domain.tailoring.value_objects import CoverLetter, TailoredCv, TailoredDocuments
+from tailorcraft.domain.tailoring.value_objects import (
+    CoverLetter,
+    PostingGuess,
+    TailoredCv,
+    TailoredDocuments,
+)
 
 # The closed vocabulary of `LlmOutputInvalid.problem`.
 #
@@ -115,6 +123,22 @@ PROBLEM_DOCUMENT_FLAT: Final = "document_flat"
 # three copies of a literal is how a renamed field becomes a `missing_field` nobody can explain.
 KEY_TAILORED_CV: Final = "tailored_cv"
 KEY_COVER_LETTER: Final = "cover_letter"
+# The two optional keys of the posting guess (ADR-0045, ADR-0004 as amended). Never required: a
+# response without them, or with a value its value object refuses, is still a success.
+KEY_COMPANY: Final = "company"
+KEY_JOB_TITLE: Final = "job_title"
+
+
+@dataclass(frozen=True, slots=True)
+class ParsedCompletion:
+    """One parsed completion: the validated documents and the model's reading of the posting.
+
+    An infrastructure record, not a domain type: the adapter splits it into `TailoredDraft`'s fields.
+    """
+
+    documents: TailoredDocuments
+    guess: PostingGuess
+
 
 _FENCE: Final = "```"
 
@@ -226,7 +250,28 @@ def _problem_for(error: DomainError) -> str:
             return PROBLEM_DOCUMENT_INVALID
 
 
-def parse_tailoring_response(raw: str) -> TailoredDocuments:
+def _posting_guess(payload: dict[str, object]) -> PostingGuess:
+    """Step 8: read `company` and `job_title` off an already-accepted payload (ADR-0045).
+
+    A half-wrong guess is not a failed run: each field that is absent, not a `str`, or refused by
+    its value object becomes `None`, independently of the other. **Never raises, never logs** — a
+    refused value's message may quote it, and it is text the model read out of a stranger's posting.
+    The floor is `DomainError` only, as in step 6: anything else is our bug, for the adapter's floor.
+    """
+    company_value = payload.get(KEY_COMPANY)
+    title_value = payload.get(KEY_JOB_TITLE)
+    company: CompanyName | None = None
+    job_title: PostingTitle | None = None
+    if isinstance(company_value, str):
+        with suppress(DomainError):
+            company = CompanyName(company_value)
+    if isinstance(title_value, str):
+        with suppress(DomainError):
+            job_title = PostingTitle(title_value)
+    return PostingGuess(company=company, job_title=job_title)
+
+
+def parse_tailoring_response(raw: str) -> ParsedCompletion:
     """Turn one raw provider completion into the pair of validated documents, or refuse.
 
     Args:
@@ -235,8 +280,9 @@ def parse_tailoring_response(raw: str) -> TailoredDocuments:
             echoed, never put in an exception message.**
 
     Returns:
-        `TailoredDocuments` — both documents present and each one through its value object's rules.
-        There is no partial success: TR-5 makes "succeeded with no cover letter" unrepresentable.
+        `ParsedCompletion` — `documents` has both documents present and each one through its value
+        object's rules (no partial success: TR-5 makes "succeeded with no cover letter"
+        unrepresentable); `guess` is the posting guess, empty when the model named nothing usable.
 
     Raises:
         LlmOutputInvalid: with one of the `PROBLEM_*` labels above, in the order this module's
@@ -286,4 +332,9 @@ def parse_tailoring_response(raw: str) -> TailoredDocuments:
     if "\n" not in cv.value:
         raise LlmOutputInvalid(PROBLEM_DOCUMENT_FLAT)
 
-    return TailoredDocuments(cv=cv, cover_letter=cover_letter)
+    # Step 8 (ADR-0045), last on purpose: a guess is read only off a response whose documents were
+    # already accepted, so a good guess can never rescue a bad document (F-9).
+    return ParsedCompletion(
+        documents=TailoredDocuments(cv=cv, cover_letter=cover_letter),
+        guess=_posting_guess(payload),
+    )

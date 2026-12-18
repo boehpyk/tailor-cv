@@ -151,6 +151,7 @@ from tailorcraft.domain.intake.value_objects import BaseCvId, CvContentType, Ext
 from tailorcraft.domain.posting.errors import JobPostingFetchFailed, JobPostingNotFound
 from tailorcraft.domain.posting.job_posting import JobPosting
 from tailorcraft.domain.posting.value_objects import (
+    CompanyName,
     FetchedPosting,
     JobPostingId,
     JobPostingText,
@@ -903,10 +904,15 @@ class FakeLlm:
         self._delay_seconds = delay_seconds
         self._on_call = on_call
         self.calls: list[tuple[ExtractedText, JobPostingText]] = []
+        # The third argument, kept apart so `calls` stays the `(cv, posting)` pairs its assertions read.
+        self.companies: list[CompanyName | None] = []
         self.closed = False
 
-    async def tailor(self, cv: ExtractedText, posting: JobPostingText) -> TailoredDraft:
+    async def tailor(
+        self, cv: ExtractedText, posting: JobPostingText, company: CompanyName | None
+    ) -> TailoredDraft:
         self.calls.append((cv, posting))
+        self.companies.append(company)
         if self._on_call is not None:
             self._on_call()
         if self._delay_seconds:
@@ -1332,6 +1338,8 @@ class InMemoryTailoringHistoryQuery:
                     title=posting.title.value if posting.title is not None else None,
                     source_url=posting.source_url.value if posting.source_url is not None else None,
                     preview=posting.text.value[:140],
+                    company=None,  # mirrors the adapter skeleton (T14)
+                    job_title=None,
                 )
                 if posting is not None
                 else None

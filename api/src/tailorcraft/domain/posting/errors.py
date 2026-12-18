@@ -61,6 +61,12 @@ class InvalidPostingTitle(DomainError):
     `<title>` tag."""
 
 
+class InvalidCompanyName(DomainError):
+    """`CompanyName` was given something that cannot be a display label: blank after whitespace
+    collapsing, longer than 120 characters, or carrying a control character (ADR-0045). The message
+    never quotes the value: it is user text, and an error message ends up in a log line."""
+
+
 class EmptyJobPostingText(DomainError):
     """The job description is blank or whitespace-only (P-4)."""
 

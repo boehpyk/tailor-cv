@@ -41,6 +41,10 @@ class PastedJobPostingRequest(BaseModel):
 
     source: Literal["pasted"]
     text: str = Field(min_length=1, max_length=40_000)
+    # ADR-0045: the company the candidate typed, or `null`. Bounded at 1,000 here and at 120 by
+    # `CompanyName`, the text's 40,000 / 30,000 device: the schema refuses the absurd, the domain
+    # answers with `invalid_company_name`. Blank is `null`.
+    company: str | None = Field(default=None, max_length=1_000)
 
 
 class FetchedJobPostingRequest(BaseModel):
@@ -59,6 +63,10 @@ class FetchedJobPostingRequest(BaseModel):
 
     source: Literal["fetched"]
     url: str = Field(min_length=1, max_length=2_048)
+    # ADR-0045: the company the candidate typed, or `null`. Bounded at 1,000 here and at 120 by
+    # `CompanyName`, the text's 40,000 / 30,000 device: the schema refuses the absurd, the domain
+    # answers with `invalid_company_name`. Blank is `null`.
+    company: str | None = Field(default=None, max_length=1_000)
 
 
 CreateJobPostingRequest = Annotated[
@@ -98,6 +106,8 @@ class JobPostingResponse(BaseModel):
     source: PostingSource
     source_url: str | None
     title: str | None
+    # The company the candidate typed (ADR-0045), `null` when none was.
+    company: str | None
     character_count: int
     text: str
     created_at: datetime
@@ -126,6 +136,8 @@ class JobPostingSummary(BaseModel):
     source: PostingSource
     source_url: str | None
     title: str | None
+    # The company the candidate typed (ADR-0045), `null` when none was.
+    company: str | None
     character_count: int
     preview: str
     created_at: datetime

@@ -66,6 +66,8 @@ export interface BoardPosting {
   readonly job_posting_id: string;
   readonly source: PostingSource;
   readonly title: string | null;
+  readonly company: string | null;
+  readonly job_title: string | null;
   readonly source_url: string | null;
   readonly preview: string;
 }

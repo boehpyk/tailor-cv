@@ -32,3 +32,19 @@ export function postingRejectionMessage(
         : error.message;
   }
 }
+
+/** The fields a posting is named by, on a board card's posting and a history entry's. */
+export interface PostingNameFields {
+  readonly company: string | null;
+  readonly job_title: string | null;
+  readonly title: string | null;
+  readonly preview: string;
+}
+
+/**
+ * A posting's display name (AC-12, ADR-0045): the company → else the job title → else the fetched
+ * page title → else the preview. `??` also covers `undefined`, which an older API leaves.
+ */
+export function postingDisplayName(posting: PostingNameFields): string {
+  return posting.company ?? posting.job_title ?? posting.title ?? posting.preview;
+}
