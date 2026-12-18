@@ -7797,3 +7797,16 @@ The two extra output fields barely register.
   fields shrug.
 - **Every deploy has a moment when old and new code talk to each other.** Your fallbacks are for
   that moment.
+
+# Umami: counting visitors without inviting a stranger
+
+FixCV now loads your self-hosted Umami script, which lives on the same server as the app, from
+`index.html`. The app is a single page, so that one tag covers every screen. The interesting part is the build's
+bouncer: `check-dist-hosts.mjs` refuses any page that makes the browser fetch from another host, and
+it refused this one too. Rather than loosen the rule, it gained a second, tiny list (`FETCHED_ALLOWED`)
+of hosts the browser fetches from **on purpose**, and ADR-0036 got an amendment saying why this one
+is fine: same box, same operator, no vendor in the middle. The lesson: **when a guard blocks
+something legitimate, add a named, reasoned exception, never a hole.** The amendment also says when
+it stops being true (Umami moving to someone else's machine), which is what keeps an exception
+from rotting into a habit. One trade-off is kept on purpose: the page sends no referrer, so Umami
+never learns where visitors came from.
