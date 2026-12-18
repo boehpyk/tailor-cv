@@ -1165,7 +1165,7 @@ in [FORboehpyk.md](./FORboehpyk.md).
 >
 > - **`posting-company-name`** (owner request, outside the phase numbering; grilled, then approved
 >   2026-12-17 as written, all six OQs on recommendation; implemented 2026-12-17 to 2026-12-18, T1–T23
->   on `feature/posting-company-name` from `main` at `6b22d1b`; **verified 2026-12-18 (`/verify` PASS round 1), not released**;
+>   on `feature/posting-company-name` from `main` at `6b22d1b`; **verified 2026-12-18 (`/verify` PASS round 1); RELEASED 2026-12-18 (PR #50, `c314fca`, run 50269577238)**;
 >   one additive migration, **`077e6e5d52e8`**) — an optional **company name** typed next to the
 >   posting (paste and link, both workspaces); when empty, the **existing** tailoring call guesses the
 >   company and the job title (two optional, nullable output keys; no second call, no heuristic). The
