@@ -15,24 +15,46 @@ export interface MoveAnnouncer {
   readonly returnFocus: (cardId: string) => void;
   /** Announce without moving focus — *"Removed from your board…"* (AC-37). */
   readonly announce: (message: string) => void;
-  /** A callback ref for one card's Move control, so focus can find it after the card moves. */
+  /** A callback ref for one card's Status select, so focus can find it after the card moves. */
   readonly moveControlRef: (cardId: string) => React.RefCallback<HTMLSelectElement>;
+  /**
+   * Call as a move starts, while its row is still listed: remembers the rows after and before it,
+   * where focus goes if the row has left the tab by the time the focus is paid (AC-9).
+   */
+  readonly noteMove: (cardId: string) => void;
+  /** The tab panel — focus's last resort when the moved row was the only one. */
+  readonly panelRef: React.RefObject<HTMLDivElement | null>;
 }
 
 /** The attribute `BoardCard` puts on its root, so a control can find the card it belongs to. */
 const BOARD_CARD_ATTRIBUTE = 'data-board-card';
+
+/** The ids of the rows after and before `control`'s row, nearest first, in that order (AC-9). */
+function neighbourIds(control: HTMLElement): string[] {
+  const row = control.closest(`[${BOARD_CARD_ATTRIBUTE}]`);
+  return [row?.nextElementSibling, row?.previousElementSibling].flatMap((sibling) => {
+    const id = sibling?.getAttribute(BOARD_CARD_ATTRIBUTE);
+    return id === null || id === undefined ? [] : [id];
+  });
+}
+
+/** Focus is on `<body>` or nowhere — where an unmounted row drops it. */
+function focusIsOnBody(element: HTMLElement): boolean {
+  const active = element.ownerDocument.activeElement;
+  return active === null || active === element.ownerDocument.body;
+}
 
 /**
  * Whether focus is somewhere the user did not choose: on `<body>` (or nowhere), or still inside
  * the card whose control is owed it. Anywhere else, the user put it there.
  */
 function focusIsLost(control: HTMLElement): boolean {
-  const active = control.ownerDocument.activeElement;
-  if (active === null || active === control.ownerDocument.body) {
+  if (focusIsOnBody(control)) {
     return true;
   }
+  const active = control.ownerDocument.activeElement;
   const card = control.closest(`[${BOARD_CARD_ATTRIBUTE}]`);
-  return card !== null && card.contains(active);
+  return card !== null && active !== null && card.contains(active);
 }
 
 /**
@@ -63,6 +85,8 @@ export function useMoveAnnouncer(): MoveAnnouncer {
   const controls = useRef(new Map<string, HTMLSelectElement>());
   const refCallbacks = useRef(new Map<string, React.RefCallback<HTMLSelectElement>>());
   const owedFocus = useRef<string | null>(null);
+  const neighbours = useRef(new Map<string, readonly string[]>());
+  const panelRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const cardId = owedFocus.current;
@@ -70,14 +94,35 @@ export function useMoveAnnouncer(): MoveAnnouncer {
       return;
     }
     const control = controls.current.get(cardId);
-    if (control === undefined || control.disabled) {
+    if (control !== undefined) {
+      if (control.disabled) {
+        return;
+      }
+      owedFocus.current = null;
+      neighbours.current.delete(cardId);
+      if (focusIsLost(control)) {
+        control.focus();
+      }
       return;
     }
+    // The row has left this tab (or page): the next row, else the previous, else the panel.
     owedFocus.current = null;
-    if (focusIsLost(control)) {
-      control.focus();
+    const fallbacks = neighbours.current.get(cardId) ?? [];
+    neighbours.current.delete(cardId);
+    const target =
+      fallbacks.map((id) => controls.current.get(id)).find((element) => element !== undefined) ??
+      panelRef.current;
+    if (target !== null && focusIsOnBody(target)) {
+      target.focus();
     }
   });
+
+  const noteMove = useCallback((cardId: string) => {
+    const control = controls.current.get(cardId);
+    if (control !== undefined) {
+      neighbours.current.set(cardId, neighbourIds(control));
+    }
+  }, []);
 
   const announceMove = useCallback((cardId: string, text: string) => {
     owedFocus.current = cardId;
@@ -112,5 +157,5 @@ export function useMoveAnnouncer(): MoveAnnouncer {
     return callback;
   }, []);
 
-  return { message, announceMove, returnFocus, announce, moveControlRef };
+  return { message, announceMove, returnFocus, announce, moveControlRef, noteMove, panelRef };
 }

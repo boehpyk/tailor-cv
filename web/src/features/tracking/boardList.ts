@@ -62,3 +62,8 @@ export function boardListView(
   const start = (clamped - 1) * pageSize;
   return { rows: shown.slice(start, start + pageSize), page: clamped, pageCount, counts };
 }
+
+/** The id of a tab's button, so the panel can be named by the active one (`aria-labelledby`). */
+export function boardTabId(panelId: string, tab: BoardTab): string {
+  return `${panelId}-tab-${tab}`;
+}

@@ -1,13 +1,13 @@
 import { useMutationState, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useId, useMemo, useState } from 'react';
-import { Link } from 'react-router';
+import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router';
 
 import { holdDeadline } from '@/features/retry/hold';
 
 import { BoardCard, CARD_REMOVAL } from './BoardCard';
-import { BoardColumn } from './BoardColumn';
 import { BoardPagination } from './BoardPagination';
 import { BoardTabs } from './BoardTabs';
+import { boardListView, boardTabId, parseBoardView } from '../boardList';
 import { variablesNameId } from '../hooks/boardCache';
 import {
   boardKey,
@@ -15,13 +15,13 @@ import {
   untrackApplicationMutationKey,
 } from '../hooks/trackingKeys';
 import { useBoard } from '../hooks/useBoard';
-import { useCardDrag } from '../hooks/useCardDrag';
 import { useMoveAnnouncer } from '../hooks/useMoveAnnouncer';
 import { useMoveTrackedApplication } from '../hooks/useMoveTrackedApplication';
 import { useUntrackApplication } from '../hooks/useUntrackApplication';
 import {
   BOARD_EMPTY_ACTION,
   BOARD_EMPTY_NOTE,
+  BOARD_EMPTY_TAB_NOTE,
   BOARD_HEADING,
   BOARD_LOADING_NOTE,
   BOARD_LOAD_ERROR_NOTE,
@@ -32,11 +32,22 @@ import {
   moveFailureCopy,
   movedAnnouncement,
 } from '../trackingCopy';
-import { STAGES } from '../types';
 
 import type { CardRemoval } from './BoardCard';
 import type { BoardTab } from '../boardList';
 import type { Board, BoardCard as BoardCardData, Stage } from '../types';
+
+/** The board's query string for a tab and page: All and page 1 are the absence of a parameter. */
+function boardSearch(tab: BoardTab, page: number): URLSearchParams {
+  const params = new URLSearchParams();
+  if (tab !== 'all') {
+    params.set('tab', tab);
+  }
+  if (page > 1) {
+    params.set('page', String(page));
+  }
+  return params;
+}
 
 export interface BoardPageProps {
   /** The signed-in user — handed down by `AccountScope`, and the root of every tracking key. */
@@ -52,14 +63,15 @@ const BUTTON_CLASS =
  * - **Loading:** `role="status"`, *"Loading your board…"*.
  * - **Error:** `role="alert"`, *"Couldn't load your board"* + **Retry** — never the empty state.
  * - **Empty:** *"Nothing on your board yet"* + a link to `/history`.
- * - **Success:** six `BoardColumn`s in `STAGES` order, each a labelled region with its count;
- *   a `BoardCard` per card.
+ * - **Success:** a tab strip (All + six stages, with counts) over one tab panel listing the tab's
+ *   cards as rows, newest stage change first, 50 to a page. The tab and page live in the URL
+ *   (`?tab=`, `?page=`), parsed by `parseBoardView` — never copied into state.
  *
  * The retention note sits under the heading in every state: it is a promise about the data, not
  * about this screen.
  *
- * The page is a `div`, not a `section`: a named `section` is itself a `region`, and the six columns
- * are meant to be the page's only regions, in board order (AC-40).
+ * The page is a `div`, not a `section`: a named `section` is itself a `region`, and the board has
+ * no landmark regions of its own (the tab panel is named by its tab instead).
  */
 export function BoardPage({ userId }: BoardPageProps): React.JSX.Element {
   const headingId = useId();
@@ -80,7 +92,7 @@ export function BoardPage({ userId }: BoardPageProps): React.JSX.Element {
 }
 
 /**
- * The board's body. It owns the move and untrack mutations, `useCardDrag` and `useMoveAnnouncer`,
+ * The board's body. It owns the move and untrack mutations and `useMoveAnnouncer`,
  * and holds exactly one piece of local state: the sentence explaining the last refused move (AC-34).
  * That is a notice, not server data — the card itself is already back where the server has it.
  *
@@ -101,10 +113,12 @@ function BoardBody({ userId }: BoardPageProps): React.JSX.Element {
   const queryClient = useQueryClient();
   const announcer = useMoveAnnouncer();
   const panelId = useId();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { tab, page: askedPage } = parseBoardView(searchParams);
   const [moveFailure, setMoveFailure] = useState<string | null>(null);
   const moveMutationKey = moveTrackedApplicationMutationKey(userId);
 
-  const { announceMove, announce, returnFocus } = announcer;
+  const { announceMove, announce, returnFocus, noteMove, panelRef } = announcer;
   const move = useMoveTrackedApplication(userId, {
     onMoved: (card, stage) => {
       announceMove(card.id, movedAnnouncement(cardDisplayTitle(card), stage));
@@ -113,11 +127,10 @@ function BoardBody({ userId }: BoardPageProps): React.JSX.Element {
       // Worded here, once, at the refusal (AC-16): the note is state, so it never ticks.
       const now = Date.now();
       setMoveFailure(moveFailureCopy(error, holdDeadline(error, now), now));
-      // The card is back where it was, but the control the user chose from was unmounted by the
-      // optimistic move: hand focus back to it. A card that is gone (404) has no control to return to.
-      if (card.restored) {
-        returnFocus(card.id);
-      }
+      // The card is back where it was, and its select — which the optimistic move may have
+      // unmounted — gets focus back. A card that is gone (404) has none: focus goes to the row
+      // beside it, as after a move that left the tab (AC-9).
+      returnFocus(card.id);
     },
   });
   const untrack = useUntrackApplication(userId, {
@@ -170,11 +183,11 @@ function BoardBody({ userId }: BoardPageProps): React.JSX.Element {
         return;
       }
       setMoveFailure(null);
+      noteMove(id);
       mutateMove({ id, stage, version: card.version });
     },
-    [queryClient, userId, mutateMove],
+    [queryClient, userId, mutateMove, noteMove],
   );
-  const drag = useCardDrag(moveCard);
 
   const { mutate: mutateUntrack } = untrack;
   const removeCard = useCallback(
@@ -188,6 +201,43 @@ function BoardBody({ userId }: BoardPageProps): React.JSX.Element {
       }
     },
     [queryClient, userId, mutateUntrack],
+  );
+
+  // The tab's page, derived during render from the cache and the URL — never stored.
+  const cards = view.status === 'ready' ? view.cards : null;
+  const list = useMemo(
+    () => (cards === null ? null : boardListView(cards, tab, askedPage)),
+    [cards, tab, askedPage],
+  );
+
+  // A `?page=` that is garbage or past the last page (also after the last card on the last page
+  // moved away, F-11) is rewritten to the page shown — replaced, so Back does not return to it.
+  // Syncing the URL, which lives outside React, is what an effect is for.
+  const shownPage = list?.page ?? null;
+  const pageParam = searchParams.get('page');
+  useEffect(() => {
+    if (shownPage === null || pageParam === null) {
+      return;
+    }
+    if (pageParam !== (shownPage > 1 ? String(shownPage) : null)) {
+      setSearchParams(boardSearch(tab, shownPage), { replace: true });
+    }
+  }, [shownPage, pageParam, tab, setSearchParams]);
+
+  const selectTab = useCallback(
+    (next: BoardTab) => {
+      setSearchParams(boardSearch(next, 1));
+    },
+    [setSearchParams],
+  );
+  const goToPage = useCallback(
+    (next: number) => {
+      setSearchParams(boardSearch(tab, next));
+      // A keyboard user starts at the top of the new page. The panel stays mounted across the
+      // navigation, so it can take focus now.
+      panelRef.current?.focus();
+    },
+    [setSearchParams, tab, panelRef],
   );
 
   const liveRegion = (
@@ -229,7 +279,7 @@ function BoardBody({ userId }: BoardPageProps): React.JSX.Element {
       </>
     );
   }
-  if (view.cards.length === 0) {
+  if (list === null || view.cards.length === 0) {
     return (
       <>
         {liveRegion}
@@ -258,37 +308,27 @@ function BoardBody({ userId }: BoardPageProps): React.JSX.Element {
     return untrack.isError ? CARD_REMOVAL.failed : CARD_REMOVAL.idle;
   }
 
-  // SKELETON (T3): the tab, page and counts are placeholders until T8 reads them from the URL
-  // through `parseBoardView` / `boardListView` and renders the tab panel; the columns go in T9.
-  const counts: Record<BoardTab, number> = {
-    all: view.cards.length,
-    to_apply: view.byStage.to_apply.length,
-    applied: view.byStage.applied.length,
-    interviewing: view.byStage.interviewing.length,
-    offer: view.byStage.offer.length,
-    rejected: view.byStage.rejected.length,
-    withdrawn: view.byStage.withdrawn.length,
-  };
-  const noop = (): void => undefined;
-
   return (
     <div className="space-y-3">
       {liveRegion}
       {failureNotice}
-      <BoardTabs selected="all" counts={counts} onSelect={noop} panelId={panelId} />
-      {/* Stacked below `sm` — one column, grouped by stage (4c); a grid up to `lg`; one row of six
-          from `lg`, scrolling inside its own container so the page itself never scrolls sideways
-          (AC-40). */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:flex lg:items-start lg:overflow-x-auto lg:pb-3">
-        {STAGES.map((stage) => (
-          <BoardColumn
-            key={stage}
-            stage={stage}
-            count={view.byStage[stage].length}
-            isDropTarget={drag.overStage === stage}
-            dropProps={drag.columnProps(stage)}
-          >
-            {view.byStage[stage].map((card) => (
+      <BoardTabs selected={tab} counts={list.counts} onSelect={selectTab} panelId={panelId} />
+      {/* Named by the active tab; focusable, so paging and a row's departure can land here. */}
+      <div
+        ref={panelRef}
+        id={panelId}
+        role="tabpanel"
+        tabIndex={-1}
+        aria-labelledby={boardTabId(panelId, tab)}
+        className="space-y-3 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
+      >
+        {list.rows.length === 0 ? (
+          <p className="rounded-xl border-2 border-dashed border-slate-300 bg-white p-6 text-sm text-slate-700">
+            {BOARD_EMPTY_TAB_NOTE}
+          </p>
+        ) : (
+          <ul className="space-y-3">
+            {list.rows.map((card) => (
               <BoardCard
                 key={card.id}
                 userId={userId}
@@ -298,13 +338,12 @@ function BoardBody({ userId }: BoardPageProps): React.JSX.Element {
                 moveControlRef={announcer.moveControlRef(card.id)}
                 removal={removalOf(card)}
                 onRemove={removeCard}
-                dragProps={drag.cardProps(card)}
               />
             ))}
-          </BoardColumn>
-        ))}
+          </ul>
+        )}
       </div>
-      <BoardPagination page={1} pageCount={1} onPage={noop} />
+      <BoardPagination page={list.page} pageCount={list.pageCount} onPage={goToPage} />
     </div>
   );
 }
