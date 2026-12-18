@@ -1218,7 +1218,7 @@ in [FORboehpyk.md](./FORboehpyk.md).
 >
 > - **`tracking-board-list-tabs`** (owner request, outside the phase numbering; approved 2026-12-18,
 >   OQ-1 = B (sort by `stage_changed_at`), OQ-2..5 on recommendation; implemented 2026-12-18 on
->   `feature/tracking-board-list-tabs`; **frontend only**: no endpoint, migration or setting) — `/board`
+>   `feature/tracking-board-list-tabs`; **RELEASED 2026-12-18 (PR #53, `e8631ac`, run 50340644047)**; **frontend only**: no endpoint, migration or setting) — `/board`
 >   stops being six columns that scroll sideways and becomes **one list under a tab strip** (All + one
 >   tab per status, each with its count), 50 cards a page, sorted by change date newest first (ties by
 >   id), status changed by a native `<select>`. Tab and page live in the URL (`?tab=`, `?page=`; All
