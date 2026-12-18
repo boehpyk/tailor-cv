@@ -226,6 +226,26 @@ describe('Change status by select (AC-7, AC-8)', () => {
   });
 });
 
+describe('A card re-sorted off page 2 of All (AC-9)', () => {
+  it("focus goes to the next row's select on that page, and the row is no longer on page 2", async () => {
+    const { release } = serveGated(manyCards(52));
+    const user = userEvent.setup();
+    renderBoard('user-a', undefined, '/board?page=2');
+    await screen.findByText('Card number 51');
+
+    await user.selectOptions(statusOf('Card number 51'), 'Interviewing');
+    release();
+
+    // The change is the newest, so on All the row sorts to the top of page 1.
+    await waitFor(() => {
+      expect(screen.queryByText('Card number 51')).not.toBeInTheDocument();
+    });
+    await waitFor(() => {
+      expect(statusOf('Card number 52')).toHaveFocus();
+    });
+  });
+});
+
 describe('A card leaves a stage tab when its status changes (AC-9)', () => {
   const entry = '/board?tab=to_apply';
   const three = () => [datedCard(1), datedCard(2), datedCard(3)];
