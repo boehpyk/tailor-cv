@@ -34,6 +34,7 @@ from tests.api.me_support import (
     error_code,
     mint_guest,
     new_client,
+    override_settings,
     register,
 )
 
@@ -220,3 +221,19 @@ async def test_a_failed_fetch_with_a_company_answers_as_without_one_and_writes_n
     assert with_company.status_code == without.status_code
     assert error_code(with_company) == error_code(without)
     assert await twin.rows() == before
+
+
+async def test_an_invalid_company_still_spends_one_unit_of_the_create_budget(
+    twin: _Twin, settings: Settings
+) -> None:
+    """F-1: "the create budget is spent, as for invalid text today". At a budget of one, the 422
+    uses it up and the next valid request is limited."""
+    override_settings(twin.app, settings, posting_rate_limit_per_hour=1)
+
+    refused = await twin.post(_PASTE, company="c" * 121)
+    next_valid = await twin.post(_PASTE)
+
+    assert refused.status_code == 422, refused.text
+    assert error_code(refused) == "invalid_company_name"
+    assert next_valid.status_code == 429, next_valid.text
+    assert error_code(next_valid) == "rate_limited"
